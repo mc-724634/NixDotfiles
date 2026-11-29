@@ -58,7 +58,9 @@ end)
 -- the one the monitor opens on, instead of that auto-picked 2.
 hl.workspace_rule({ workspace = "10", monitor = "HDMI-A-1", persistent = true, default = true })
 
--- DMS's generated hyprland.lua sets follow_mouse = 0 (click-to-focus only)
--- by default - confirmed live via `hyprctl getoption input:follow_mouse`.
--- 1 is strict focus-follows-mouse: hovering a window focuses it immediately.
-hl.config({ input = { follow_mouse = 1 } })
+-- follow_mouse used to be hardcoded here (= 1, strict focus-follows-mouse),
+-- but DMS's own Settings > Input > Mouse & Touchpad page has a "Focus
+-- follows mouse" toggle that writes straight into dms/input.lua, which loads
+-- *before* this file - hardcoding it here meant toggling that switch off in
+-- DMS's UI would get silently overridden back on at the next Hyprland
+-- reload. Removed so that page is the only thing that controls it.
