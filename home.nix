@@ -1,4 +1,4 @@
-{ pkgs, inputs, ... }:
+{ config, lib, pkgs, inputs, ... }:
 
 let
   # The official Catppuccin Discord/Vencord theme hardcodes its accent ($brand)
@@ -228,22 +228,37 @@ in
     catppuccinVencordTheme;
 
   # ── default applications (Settings → Apps → Default Apps) ──────────────
-  # Web browser/mail and archive-manager used to be pinned here too, but DMS's
-  # own Settings → Applications → Default apps page has pickers for both
-  # (confirmed: it writes straight to ~/.config/mimeapps.list, the same file
-  # this option manages as a read-only symlink - home-manager's own module
-  # docs say so explicitly). Declaring them here meant every
-  # `nixos-rebuild switch` would silently revert whatever was picked in DMS's
-  # UI back to these values. Left in Nix only for scheme handlers DMS has no
-  # picker for at all - nothing here fights that settings page anymore.
-  xdg.mimeApps = {
-    enable = true;
-    defaultApplications = {
-      "x-scheme-handler/discord" = "discord.desktop";
-      "x-scheme-handler/heroic" = [ "com.heroicgameslauncher.hgl.desktop" "heroic.desktop" ];
-      "x-scheme-handler/tg" = "org.telegram.desktop.desktop";
-      "x-scheme-handler/tonsite" = "org.telegram.desktop.desktop";
-      "x-scheme-handler/claude-cli" = "claude-code-url-handler.desktop";
-    };
-  };
+  # Used to be xdg.mimeApps.defaultApplications, which turned out to still
+  # clobber DMS's own Default Apps page on every switch even after dropping
+  # the browser/mail/archive-manager entries that directly duplicated it:
+  # xdg.mimeApps manages ~/.config/mimeapps.list as a single symlinked file
+  # with no merge behavior, so declaring *any* entry there means the whole
+  # file gets replaced with only what Nix declares on every
+  # `nixos-rebuild switch` - wiping out every pick DMS had written in the
+  # meantime (browser, PDF reader, image viewer, etc.), not just the ones
+  # that actually overlapped. Confirmed live: the deployed file had DMS's
+  # own Helium/Papers/Loupe entries sitting right next to these 5, proof
+  # it's a plain mutable file DMS edits in place, not something that can
+  # coexist with a declarative symlink.
+  #
+  # Scheme handlers DMS has no picker for at all still need to be set
+  # somehow, so this calls the same `xdg-mime default` DMS itself uses -
+  # it edits the file in place instead of replacing it, so it coexists
+  # with whatever DMS has written instead of overwriting it.
+  home.activation.setSchemeHandlerDefaults =
+    let
+      handlers = {
+        "x-scheme-handler/discord" = "discord.desktop";
+        "x-scheme-handler/heroic" = "com.heroicgameslauncher.hgl.desktop";
+        "x-scheme-handler/tg" = "org.telegram.desktop.desktop";
+        "x-scheme-handler/tonsite" = "org.telegram.desktop.desktop";
+        "x-scheme-handler/claude-cli" = "claude-code-url-handler.desktop";
+      };
+      setOne = mime: desktop: ''
+        run ${pkgs.xdg-utils}/bin/xdg-mime default ${desktop} ${mime}
+      '';
+    in
+    config.lib.dag.entryAfter [ "writeBoundary" ] (
+      lib.concatStringsSep "\n" (lib.mapAttrsToList setOne handlers)
+    );
 }
