@@ -25,6 +25,7 @@ end)
 -- lifetime.
 hl.env("QT_QPA_PLATFORMTHEME", "qt5ct")
 hl.env("QT_QPA_PLATFORMTHEME_QT6", "qt6ct")
+hl.env("NIXOS_OZONE_WL", "1")
 
 -- Neither of the above, nor home-manager's own home.sessionVariables,
 -- actually reach DMS: it runs as a systemd user service now
@@ -38,7 +39,7 @@ hl.env("QT_QPA_PLATFORMTHEME_QT6", "qt6ct")
 -- (warnIfMissingQtTheme in its own WallpaperColorsTab.qml) as a result.
 -- This is the one thing that actually reaches systemd user services.
 hl.on("hyprland.start", function()
-	hl.exec_cmd("systemctl --user set-environment QT_QPA_PLATFORMTHEME=qt6ct QT_QPA_PLATFORMTHEME_QT6=qt6ct")
+	hl.exec_cmd("systemctl --user set-environment QT_QPA_PLATFORMTHEME=qt6ct QT_QPA_PLATFORMTHEME_QT6=qt6ct NIXOS_OZONE_WL=1")
 end)
 
 -- With no explicit monitor/workspace binding, Hyprland just assigns the

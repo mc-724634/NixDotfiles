@@ -56,20 +56,45 @@ in
     platformTheme.name = "qtct";
   };
 
-  # home-manager's qt.platformTheme only ever sets the bare
-  # QT_QPA_PLATFORMTHEME to "qt5ct", with no equivalent option for the
-  # Qt6-specific var at all. user-config.lua's hl.env() calls patch both
-  # back to qt5ct/qt6ct, but only for processes Hyprland spawns directly -
-  # DMS itself no longer qualifies since it moved to a systemd user service
-  # (programs.dank-material-shell.systemd.enable), which gets its
-  # environment from home-manager's session variables, not from Hyprland's
-  # own env-setting. Confirmed live: DMS's own process had
-  # QT_QPA_PLATFORMTHEME=qt5ct, and whatever QT6 helper it shells out to for
-  # "apply icon theme" explicitly complained it needed qt6ct specifically.
-  # Setting it here instead reaches both paths correctly.
+  # home-manager's qt.platformTheme has a side effect worth being precise
+  # about (traced through home-manager's own modules/qt.nix and
+  # modules/systemd.nix source): qt.nix contributes QT_QPA_PLATFORMTHEME=
+  # "qt5ct" to TWO separate, non-communicating options - home.sessionVariables
+  # (reaches login shells, e.g. fish - our mkForce below correctly wins
+  # there, confirmed live) AND systemd.user.sessionVariables, which compiles
+  # to ~/.config/environment.d/10-home-manager.conf and is read once by
+  # systemd --user at its own startup. This file never touches that second
+  # option, so qt.nix's "qt5ct" is uncontested there.
+  #
+  # Systemd user services (DMS, via
+  # programs.dank-material-shell.systemd.enable) inherit from that second,
+  # untouched path - not from home.sessionVariables - so the mkForce below
+  # reaches login shells but NOT DMS. What actually reaches DMS is the
+  # explicit `systemctl --user set-environment` call in user-config.lua's
+  # hyprland.start hook: confirmed live for QT_QPA_PLATFORMTHEME_QT6 and
+  # NIXOS_OZONE_WL (nothing else declares either, so the runtime override
+  # sticks), but NOT for the bare QT_QPA_PLATFORMTHEME - it's fighting
+  # environment.d's qt5ct baseline, which reasserts on every systemd --user
+  # restart while the hook only fires once per Hyprland start.
+  #
+  # Deliberately left as-is rather than also forcing
+  # systemd.user.sessionVariables.QT_QPA_PLATFORMTHEME here: DMS's own check
+  # (quickshell/Modules/Settings/WallpaperColorsTab.qml in the dux-shell
+  # source) accepts QT_QPA_PLATFORMTHEME_QT6=="qt6ct" on its own as
+  # sufficient - confirmed by reading that exact condition - so DMS seeing
+  # "qt5ct" for the bare variable has no actual effect on anything. See
+  # docs/audits/final-comprehensive-audit.md (Finding F6) for the full trace.
   home.sessionVariables = {
     QT_QPA_PLATFORMTHEME = lib.mkForce "qt6ct";
     QT_QPA_PLATFORMTHEME_QT6 = "qt6ct";
+    # Without this, Helium's wrapper (and other Ozone/Electron apps) never
+    # add --ozone-platform-hint=auto, so they run as XWayland clients.
+    # Hyprland's XWayland<->native-Wayland drag-and-drop bridging is far
+    # less reliable than KWin's/Mutter's, so drags from an XWayland browser
+    # onto a native Wayland window (e.g. Ghostty) silently fail - confirmed
+    # live via hyprctl clients (xwayland=false on the target) and Helium's
+    # own nix-flake source gating --ozone-platform-hint=auto on this var.
+    NIXOS_OZONE_WL = "1";
   };
 
   # tela-icon-theme and bibata-cursors are just the packages - makes them
