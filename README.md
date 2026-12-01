@@ -57,7 +57,7 @@ nixpkgs' bundled (and older-pinned) `programs.dms-shell`.
     `dms setup`/deploy tooling.
 
   Any non-keybind customization (polkit autostart, Qt platform theme
-  overrides, monitor/workspace rules, `follow_mouse`, etc.) therefore lives in
+  overrides, monitor/workspace rules, etc.) therefore lives in
   `dms/user-config.lua` instead - a file none of DMS's own tooling touches,
   loaded last in `hyprland.lua`'s `require` chain so its `hl.env`/`hl.config`
   calls win over whatever came before.
@@ -79,9 +79,14 @@ nixpkgs' bundled (and older-pinned) `programs.dms-shell`.
   colors - not the `gtk3` platform theme bridge, which doesn't pick up DMS's
   colors at all. `hyprland.lua`'s own generated startup block hardcodes both
   `QT_QPA_PLATFORMTHEME` and `QT_QPA_PLATFORMTHEME_QT6` to `gtk3`; both are
-  overridden back to `qt5ct`/`qt6ct` in `dms/user-config.lua` since that file
-  loads after Hyprland's own startup env-setting and wins for every process
-  Hyprland spawns.
+  overridden back to `qt5ct`/`qt6ct` in `dms/user-config.lua` via `hl.env()`,
+  since that file loads after Hyprland's own startup env-setting and wins for
+  every process Hyprland spawns **directly**. DMS itself no longer qualifies
+  for that path (it's a systemd user service - see below), so
+  `dms/user-config.lua` separately runs `systemctl --user set-environment
+  QT_QPA_PLATFORMTHEME=qt6ct QT_QPA_PLATFORMTHEME_QT6=qt6ct` on
+  `hyprland.start` to reach it - the only one of these layers systemd user
+  services actually inherit.
 - DMS itself runs as its own systemd user service
   (`programs.dank-material-shell.systemd.enable = true` in
   `configuration.nix`), not via an `exec-once`/`hl.exec_cmd` hook in
@@ -116,14 +121,40 @@ nixpkgs' bundled (and older-pinned) `programs.dms-shell`.
 - Minecraft Bedrock comes from the `bedrock-on-linux` input. It deliberately
   does **not** follow our nixpkgs: it is written for nixos-unstable and fails
   to evaluate on 26.05. Update it with `nix flake update bedrock-on-linux`.
-- `boot.kernelParams`' `amdgpu.ppfeaturemask=0xffff7fff` clears the
-  `PP_GFXOFF_MASK` bit of the LACT-required `0xffffffff` default, forcing
-  GFXOFF off - without it this RX 6600 XT spams "Failed to disable gfxoff!"
-  in dmesg. Keep until nixpkgs/amdgpu ships a real fix for the underlying SMU
-  race.
+- `boot.kernelParams`' `amdgpu.ppfeaturemask` is back at the stock
+  `0xffffffff` (GFXOFF enabled) as of 2026-11-25, reverted at the user's
+  request. It previously ran as `0xffff7fff` (clearing the `PP_GFXOFF_MASK`
+  bit, forcing GFXOFF off) to stop this RX 6600 XT spamming "Failed to
+  disable gfxoff!" in dmesg - that workaround is still valid if the spam
+  becomes a problem again, it's just not currently applied.
+- `xdg.mimeApps` can't coexist with DMS's own Default Apps page: it manages
+  `~/.config/mimeapps.list` as a single symlinked file with no merge
+  behavior, so declaring anything there replaces the whole file on every
+  `nixos-rebuild switch`, wiping out whatever DMS had written in the
+  meantime. The handful of scheme handlers DMS has no picker for at all are
+  set instead via `home.nix`'s `home.activation.setSchemeHandlerDefaults`,
+  which calls `xdg-mime default` - the same mechanism DMS itself uses, which
+  edits the file in place instead of replacing it.
+- Environment variables propagate through **four separate, non-unified
+  mechanisms** depending on what needs to see them - mixing these up is the
+  single most common source of "it's set but the app doesn't see it" bugs
+  here: `home.sessionVariables` (login shells only, e.g. fish); `hl.env()`
+  in Hyprland Lua (Hyprland-direct children only, re-applied every reload);
+  the `systemctl --user set-environment` call in `user-config.lua`'s
+  `hyprland.start` hook (systemd user services, e.g. DMS - fires once per
+  Hyprland start, not on every switch); and `systemd.user.sessionVariables`
+  (writes `~/.config/environment.d/`, read once by systemd --user at its
+  own startup - `qt.platformTheme` uses this one automatically, which is
+  *why* `QT_QPA_PLATFORMTHEME` doesn't durably match what
+  `home.sessionVariables`'s `mkForce` declares; see `modules/hyprland.nix`'s
+  comment there and `docs/audits/final-comprehensive-audit.md` Finding F6).
+  When adding a new environment variable, decide which of these four
+  audiences actually needs it before picking where to declare it.
 - Monitor brightness sliders use DDC/CI (`ddcutil`/`hardware.i2c.enable`); the
   monitor must have DDC/CI enabled in its on-screen menu.
 - Both `valent` (Home Manager) and `programs.kdeconnect` (NixOS, KDE Connect
   protocol/ports) implement the KDE Connect protocol side by side - not a
   conflict Nix resolves, just something to be aware of if phone pairing acts
-  up (only one is likely to hold the discovery port at a time).
+  up. Confirmed live (`ss -tulnp`): both bind port 1716 simultaneously
+  (kdeconnect TCP+UDP, valent UDP 1716/TCP 1717) - in practice just the one
+  port, not the full 1714-1764 range either side opens.
