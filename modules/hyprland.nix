@@ -202,6 +202,22 @@ in
   xdg.dataFile."sounds/modern-minimal-ui-sounds-v1.2".source =
     ../extras/sounds/modern-minimal-ui-sounds-v1.2;
 
+  # user-config.lua is the one seeded file nothing else ever writes to -
+  # confirmed by grepping dux-shell's entire source tree (Go backend, QML
+  # frontend, plugin docs) for this exact filename: zero references,
+  # anywhere. Unlike its siblings in seedHyprlandConfig below (DMS's keybind
+  # editor rewrites binds-user.lua wholesale, matugen rewrites colors.lua,
+  # the settings UI rewrites input.lua, etc. - all of which genuinely need
+  # to stay regular, writable, seed-once files so DMS's own tooling can keep
+  # live-editing them), this one is safe to manage as an ordinary
+  # home-manager symlink straight into the Nix store: always exactly
+  # matches the repo on every switch, no "edited the repo but forgot to
+  # delete the stale live copy before rebuilding" gap possible, and no
+  # custom activation logic needed for it specifically. (home-manager's
+  # backupFileExtension handles the one-time transition from the old
+  # seeded regular file cleanly - not independently re-verified by an
+  # actual switch, since that wasn't run this pass.)
+  xdg.configFile."hypr/dms/user-config.lua".source = userConfig;
 
   home.activation.seedHyprlandConfig =
     let
@@ -209,7 +225,6 @@ in
         { dest = "hypr/hyprland.lua"; src = ../extras/hyprland/hyprland.lua; }
         { dest = "hypr/dms/binds.lua"; src = ../extras/hyprland/dms/binds.lua; }
         { dest = "hypr/dms/binds-user.lua"; src = ../extras/hyprland/dms/binds-user.lua; }
-        { dest = "hypr/dms/user-config.lua"; src = userConfig; }
         { dest = "hypr/dms/windowrules.lua"; src = ../extras/hyprland/dms/windowrules.lua; }
         { dest = "hypr/dms/colors.lua"; src = ../extras/hyprland/dms/colors.lua; }
         { dest = "hypr/dms/layout.lua"; src = ../extras/hyprland/dms/layout.lua; }
