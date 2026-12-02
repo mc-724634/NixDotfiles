@@ -4,6 +4,10 @@
   inputs = {
     nixpkgs.url = "nixpkgs/nixos-26.05";
 
+    # Tracks nixos-unstable, used only to pull newer builds of fast-moving
+    # packages (e.g. eden) ahead of the next 26.05 point release.
+    nixpkgs-unstable.url = "nixpkgs/nixos-unstable";
+
     home-manager.url = "github:nix-community/home-manager/release-26.05";
     home-manager.inputs.nixpkgs.follows = "nixpkgs";
 
@@ -60,7 +64,7 @@
     nur.inputs.nixpkgs.follows = "nixpkgs";
   };
 
-  outputs = inputs@{ nixpkgs, home-manager, helium-flake, lanzaboote, nur, ... }: {
+  outputs = inputs@{ nixpkgs, nixpkgs-unstable, home-manager, helium-flake, lanzaboote, nur, ... }: {
     nixosConfigurations.nixos = nixpkgs.lib.nixosSystem {
       specialArgs = { inherit helium-flake nur; };
       modules = [

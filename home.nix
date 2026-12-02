@@ -1,6 +1,11 @@
 { config, lib, pkgs, inputs, ... }:
 
 let
+  pkgsUnstable = import inputs.nixpkgs-unstable {
+    inherit (pkgs.stdenv.hostPlatform) system;
+    config.allowUnfree = true;
+  };
+
   # The official Catppuccin Discord/Vencord theme hardcodes its accent ($brand)
   # to blue for every flavour. Patch the mocha variant to mauve (to match the
   # rest of this setup) and compile it with the same sass toolchain upstream
@@ -129,7 +134,7 @@ in
     bottles
     cemu
     dolphin-emu
-    eden
+    pkgsUnstable.eden # nixos-26.05's build (0.1.1) segfaults on boot; unstable has 0.2.1
     azahar
     steam-rom-manager
     inputs.bedrock-on-linux.packages.${pkgs.stdenv.hostPlatform.system}.default
