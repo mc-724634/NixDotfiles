@@ -91,10 +91,12 @@
         { command = "/run/current-system/sw/bin/sbctl list-files"; options = [ "NOPASSWD" ]; }
         { command = "/run/current-system/sw/bin/sbctl list-bundles"; options = [ "NOPASSWD" ]; }
         { command = "/run/current-system/sw/bin/sbctl verify"; options = [ "NOPASSWD" ]; }
-        { command = "/run/current-system/sw/bin/sbctl export-enrolled-keys *"; options = [ "NOPASSWD" ]; }
-        { command = "/run/current-system/sw/bin/sbctl sign *"; options = [ "NOPASSWD" ]; }
+        # sbctl sign/bundle/export-enrolled-keys take an attacker-controllable
+        # -o/--output path - a sudoers wildcard here would let anything
+        # running as mc write arbitrary root-owned files. Left off NOPASSWD
+        # deliberately; sign-all/generate-bundles have no such flag so they
+        # stay safe to leave passwordless.
         { command = "/run/current-system/sw/bin/sbctl sign-all"; options = [ "NOPASSWD" ]; }
-        { command = "/run/current-system/sw/bin/sbctl bundle *"; options = [ "NOPASSWD" ]; }
         { command = "/run/current-system/sw/bin/sbctl generate-bundles"; options = [ "NOPASSWD" ]; }
         { command = "/run/current-system/sw/bin/bootctl status"; options = [ "NOPASSWD" ]; }
         { command = "/run/current-system/sw/bin/efibootmgr"; options = [ "NOPASSWD" ]; }
@@ -124,7 +126,10 @@
         { command = "/run/current-system/sw/bin/install -D -m 0444 /var/lib/sbctl/keys/PK/PK.pem /mnt/cachyos-root/*"; options = [ "NOPASSWD" ]; }
         { command = "/run/current-system/sw/bin/install -D -m 0400 /var/lib/sbctl/keys/KEK/KEK.key /mnt/cachyos-root/*"; options = [ "NOPASSWD" ]; }
         { command = "/run/current-system/sw/bin/install -D -m 0444 /var/lib/sbctl/keys/KEK/KEK.pem /mnt/cachyos-root/*"; options = [ "NOPASSWD" ]; }
-        { command = "/run/current-system/sw/bin/tee /mnt/cachyos-root/*"; options = [ "NOPASSWD" ]; }
+        # Deliberately no "tee /mnt/cachyos-root/*" rule - arbitrary-content
+        # write to anywhere under CachyOS's root as root, no password. The
+        # install rules above already cover the one legitimate use case
+        # (copying the fixed key files) more safely.
       ];
     }
   ];
