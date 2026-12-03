@@ -48,6 +48,8 @@
     # spams "Failed to disable gfxoff!" in dmesg - reverted back to the
     # default mask at the user's request.
     "amdgpu.ppfeaturemask=0xffffffff"
+    "amd_iommu=on"
+    "iommu=pt"
   ];
   boot.kernel.sysctl."vm.swappiness" = 100;
 
