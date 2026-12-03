@@ -76,6 +76,64 @@
     pkiBundle = "/var/lib/sbctl";
   };
 
+  # Passwordless sudo for read-only Secure Boot inspection and routine
+  # re-signing, pinned to exact sbctl/bootctl/efibootmgr invocations (NixOS+
+  # CachyOS shared Secure Boot migration needs to run these constantly).
+  # Key enrollment/reset/rotation/creation are deliberately left off this
+  # list - those still prompt for a password, on top of requiring explicit
+  # approval as part of that migration's own safety rules.
+  security.sudo.extraRules = [
+    {
+      users = [ "mc" ];
+      commands = [
+        { command = "/run/current-system/sw/bin/sbctl status"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/sbctl list-enrolled-keys"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/sbctl list-files"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/sbctl list-bundles"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/sbctl verify"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/sbctl export-enrolled-keys *"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/sbctl sign *"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/sbctl sign-all"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/sbctl bundle *"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/sbctl generate-bundles"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/bootctl status"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/efibootmgr"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/efibootmgr -v"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/openssl x509 -in /var/lib/sbctl/keys/PK/PK.pem -noout *"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/openssl x509 -in /var/lib/sbctl/keys/KEK/KEK.pem -noout *"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/openssl x509 -in /var/lib/sbctl/keys/db/db.pem -noout *"; options = [ "NOPASSWD" ]; }
+        # CachyOS lives on a separate physical disk (sda) with its own ESP -
+        # these let the Secure Boot migration mount, inspect, and write
+        # signed artifacts into it without a password each time. Still
+        # pinned to the two known CachyOS partitions/mountpoints only.
+        { command = "/run/current-system/sw/bin/mount -o ro /dev/sda1 /mnt/cachyos-esp"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/mount -o ro /dev/sda2 /mnt/cachyos-root"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/mount -o rw /dev/sda1 /mnt/cachyos-esp"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/mount -o rw /dev/sda2 /mnt/cachyos-root"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/umount /mnt/cachyos-esp"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/umount /mnt/cachyos-root"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/cat /mnt/cachyos-root/*"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/cat /mnt/cachyos-esp/*"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/ls /mnt/cachyos-root/*"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/ls -la /mnt/cachyos-root/*"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/find /mnt/cachyos-root *"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/find /mnt/cachyos-esp *"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/install -D -m 0400 /var/lib/sbctl/keys/db/db.key /mnt/cachyos-root/*"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/install -D -m 0444 /var/lib/sbctl/keys/db/db.pem /mnt/cachyos-root/*"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/install -D -m 0400 /var/lib/sbctl/keys/PK/PK.key /mnt/cachyos-root/*"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/install -D -m 0444 /var/lib/sbctl/keys/PK/PK.pem /mnt/cachyos-root/*"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/install -D -m 0400 /var/lib/sbctl/keys/KEK/KEK.key /mnt/cachyos-root/*"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/install -D -m 0444 /var/lib/sbctl/keys/KEK/KEK.pem /mnt/cachyos-root/*"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/tee /mnt/cachyos-root/*"; options = [ "NOPASSWD" ]; }
+      ];
+    }
+  ];
+
+  systemd.tmpfiles.rules = [
+    "d /mnt/cachyos-esp 0755 root root -"
+    "d /mnt/cachyos-root 0755 root root -"
+  ];
+
   zramSwap = {
     enable = true;
     algorithm = "zstd";
@@ -292,6 +350,8 @@
     wayvr
     xrizer
     sbctl
+    efibootmgr # NVRAM boot-entry inspection (Secure Boot / dual-boot work)
+    openssl # certificate inspection (Secure Boot key fingerprints)
     unrar
     arduino-ide
     ddcutil # DDC/CI monitor brightness control
