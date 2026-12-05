@@ -139,6 +139,21 @@
     "d /mnt/cachyos-root 0755 root root -"
   ];
 
+  # The DMS reboot-targets widget calls efibootmgr via pkexec, not sudo, so
+  # it hits polkit instead of the sudoers rules above. Scoped to just
+  # --bootnext (the one-shot boot override the widget needs) - same
+  # read/write split as sudo's efibootmgr NOPASSWD rules: rename/delete/
+  # create still prompt.
+  security.polkit.extraConfig = ''
+    polkit.addRule(function(action, subject) {
+      if (action.id == "org.freedesktop.policykit.exec" &&
+          subject.user == "mc" &&
+          /^\/run\/current-system\/sw\/bin\/efibootmgr --bootnext [0-9A-Fa-f]{4}$/.test(action.lookup("command_line"))) {
+        return polkit.Result.YES;
+      }
+    });
+  '';
+
   zramSwap = {
     enable = true;
     algorithm = "zstd";
