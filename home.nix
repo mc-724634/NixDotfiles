@@ -1,6 +1,11 @@
 { config, lib, pkgs, inputs, ... }:
 
 let
+  pkgsUnstable = import inputs.nixpkgs-unstable {
+    inherit (pkgs.stdenv.hostPlatform) system;
+    config.allowUnfree = true;
+  };
+
   # The official Catppuccin Discord/Vencord theme hardcodes its accent ($brand)
   # to blue for every flavour. Patch the mocha variant to mauve (to match the
   # rest of this setup) and compile it with the same sass toolchain upstream
@@ -95,6 +100,12 @@ in
     # package or MIME-default resolution to go wrong at all.
     nautilus
 
+    # GNOME's VM/box manager - a GTK4/libadwaita frontend over libvirt,
+    # same toolkit reasoning as Nautilus above. virtualisation.libvirtd is
+    # already enabled in configuration.nix (it's what backs virt-manager
+    # too), so this only needed the frontend package.
+    gnome-boxes
+
     # snapshot, not kamoso/webcamoid - GNOME's actively-maintained camera
     # app (Cheese's replacement), GTK4, same reasoning as Nautilus: stays in
     # the one consistent toolkit this setup is actually built around.
@@ -126,7 +137,13 @@ in
     # Games & emulation
     prismlauncher
     heroic
-    bottles
+    # 26.05's bottles (63.2) hardcodes a connectivity check against
+    # ping.usebottles.com, currently down upstream (HTTP 522) - pulled from
+    # nixpkgs-unstable instead, where Bottles 67.7+ fixed this (see flake.nix).
+    # removeWarningPopup silences nixpkgs' own "Unsupported Environment"
+    # nag dialog (it only ships officially as a Flatpak; this is a purely
+    # cosmetic, package-provided override, not a functional change).
+    (pkgsUnstable.bottles.override { removeWarningPopup = true; })
     cemu
     dolphin-emu
     azahar
