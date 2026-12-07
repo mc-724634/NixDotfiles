@@ -375,6 +375,7 @@
     unrar
     arduino-ide
     ddcutil # DDC/CI monitor brightness control
+    smartmontools # smartctl - disk health/SMART data for DMS's monitoring app
   ];
 
   # ── Nix ─────────────────────────────────────────────────────────────────
