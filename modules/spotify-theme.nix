@@ -1,0 +1,148 @@
+{ config, lib, pkgs, inputs, ... }:
+
+# Live, wallpaper-matched Spotify theming - the Caelestia-shell approach
+# (matugen writes spicetify's color.ini, a persistent writable Spotify copy
+# gets patched by the real `spicetify` CLI) ported onto DMS, which doesn't
+# expose a matugen templating hook the way Caelestia's own CLI does.
+#
+# Three things learned the hard way getting this working (see
+# docs/audits for the full session) that any future change here needs to
+# respect:
+#
+# 1. `programs.spicetify` (spicetify-nix) patches Spotify at *Nix build
+#    time*, producing a new immutable store path per rebuild - fine for a
+#    static theme, useless for anything that needs to change without a
+#    rebuild. This instead keeps its own persistent, writable copy of
+#    Spotify outside the store and patches that at *activation time*, the
+#    same way Caelestia's own CLI does.
+#
+# 2. nixpkgs' own `spotify` package wraps its binary with a generated
+#    launcher script whose final line is `exec -a "$0"
+#    "/nix/store/<hash>-spotify-.../share/spotify/.spotify-wrapped"` - an
+#    ABSOLUTE path back to that exact build's own store output, not a
+#    self-relative one. Copying `share/spotify/` anywhere else and running
+#    the copied `spotify` launcher silently still execs the pristine,
+#    unpatched original - confirmed via Chrome DevTools Protocol (the
+#    rendered DOM had no colors.css/user.css/Spicetify.Config at all)
+#    despite the copy's own Apps/xpui files being correctly patched on disk.
+#    `refreshSpotifyWritableCopy` below rewrites that one exec line to point
+#    at the writable copy's own `.spotify-wrapped` every time it resyncs.
+#
+# 3. A bare color.ini (spicetify's "replace_colors" hex-substitution with no
+#    custom theme CSS) does not visibly recolor this Spotify version at all
+#    - confirmed live, reverted to stock black/green. Only a real theme
+#    whose CSS references `var(--spice-*)` (here: the same Catppuccin theme
+#    spicetify-nix already vendors) actually works. The accent/background
+#    *tones* are dynamic; the Catppuccin-shaped extra keys its CSS expects
+#    (rosewater, mauve, etc.) are an approximation collapsed onto DMS's much
+#    smaller real color set - see sync-colors.py's docstring.
+#
+# "Live" here means what it means for Caelestia too: freshly-(re)launched
+# Spotify picks up the current wallpaper palette. A running window does not
+# hot-reload - Spotify never re-reads colors.css while already open.
+
+let
+  spicePkgs = inputs.spicetify-nix.legacyPackages.${pkgs.stdenv.hostPlatform.system};
+  theme = spicePkgs.themes.catppuccin;
+
+  writableSpotifyDir = "${config.home.homeDirectory}/.local/share/spotify-writable";
+
+  extensions = [
+    spicePkgs.extensions.shuffle
+    spicePkgs.extensions.beautifulLyrics
+    spicePkgs.extensions.adblockify
+    spicePkgs.extensions.volumePercentage
+    spicePkgs.extensions.copyLyrics
+  ];
+
+  configXpui = pkgs.writeText "spicetify-config-xpui.ini" ''
+    [Setting]
+    current_theme          = dynamic
+    inject_theme_js        = 1
+    inject_css             = 1
+    spotify_launch_flags   =
+    always_enable_devtools = 0
+    color_scheme           = dynamic
+    replace_colors         = 1
+    overwrite_assets       = 0
+    check_spicetify_update = 0
+    spotify_path           = ${writableSpotifyDir}/share/spotify
+    prefs_path             = ${config.home.homeDirectory}/.config/spotify/prefs
+
+    [Preprocesses]
+    disable_sentry     = 1
+    disable_ui_logging = 1
+    remove_rtl_rule     = 1
+    expose_apis        = 1
+
+    [AdditionalOptions]
+    extensions            = ${lib.concatMapStringsSep "|" (e: e.name) extensions}
+    custom_apps           =
+    sidebar_config        = 0
+    home_config           = 1
+    experimental_features = 1
+
+    [Patch]
+  '';
+in
+{
+  xdg.configFile = {
+    "spicetify/Themes/dynamic/user.css".source = "${theme.src}/user.css";
+    "spicetify/Themes/dynamic/theme.js".source = "${theme.src}/theme.js";
+    "spicetify/Themes/dynamic/assets".source = "${theme.src}/assets";
+  } // lib.listToAttrs (map
+    (e: {
+      name = "spicetify/Extensions/${e.name}";
+      value.source = "${e.src}/${e.name}";
+    })
+    extensions);
+
+  home.packages = [
+    pkgs.spotify # unpatched - only here for its desktop entry/icons
+    pkgs.spicetify-cli
+  ];
+
+  xdg.desktopEntries.spotify = {
+    name = "Spotify";
+    genericName = "Music Player";
+    exec = "${writableSpotifyDir}/share/spotify/spotify %U";
+    icon = "spotify-client";
+    terminal = false;
+    categories = [ "Audio" "Music" "Player" ];
+    mimeType = [ "x-scheme-handler/spotify" ];
+  };
+
+  home.activation.refreshSpotifyWritableCopy =
+    config.lib.dag.entryAfter [ "writeBoundary" ] ''
+      run install -m 600 -D ${configXpui} "$HOME/.config/spicetify/config-xpui.ini"
+
+      run mkdir -p "${writableSpotifyDir}/share"
+      run ${pkgs.rsync}/bin/rsync -a --delete "${pkgs.spotify}/share/spotify" "${writableSpotifyDir}/share/"
+      run chmod -R u+w "${writableSpotifyDir}/share/spotify"
+
+      # See module header, point 2 - the generated wrapper execs an
+      # absolute path back into the original package's own store output.
+      run sed -i \
+        's|exec -a "\$0" "/nix/store/[^"]*/share/spotify/\.spotify-wrapped"|exec -a "\$0" "${writableSpotifyDir}/share/spotify/.spotify-wrapped"|' \
+        "${writableSpotifyDir}/share/spotify/spotify"
+
+      run ${pkgs.python3}/bin/python3 ${../extras/spicetify/sync-colors.py}
+
+      run rm -rf "$HOME/.local/state/spicetify"
+      run ${pkgs.spicetify-cli}/bin/spicetify backup apply
+    '';
+
+  systemd.user.services.dank-spicetify-sync = {
+    Unit.Description = "Regenerate Spotify's live color scheme from DMS's matugen output";
+    Service = {
+      Type = "oneshot";
+      ExecStart = "${pkgs.python3}/bin/python3 ${../extras/spicetify/sync-colors.py}";
+    };
+  };
+
+  systemd.user.paths.dank-spicetify-sync = {
+    Unit.Description = "Watch DMS's GTK colors for Spotify color-scheme sync";
+    Path.PathModified = "%h/.config/gtk-4.0/dank-colors.css";
+    Install.WantedBy = [ "graphical-session.target" ];
+  };
+}

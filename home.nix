@@ -1,11 +1,6 @@
 { config, lib, pkgs, inputs, ... }:
 
 let
-  pkgsUnstable = import inputs.nixpkgs-unstable {
-    inherit (pkgs.stdenv.hostPlatform) system;
-    config.allowUnfree = true;
-  };
-
   # The official Catppuccin Discord/Vencord theme hardcodes its accent ($brand)
   # to blue for every flavour. Patch the mocha variant to mauve (to match the
   # rest of this setup) and compile it with the same sass toolchain upstream
@@ -47,10 +42,10 @@ let
 in
 {
   imports = [
-    inputs.spicetify-nix.homeManagerModules.default
     ./modules/fastfetch.nix
     ./modules/shell.nix   # fish, starship, ghostty
     ./modules/hyprland.nix
+    ./modules/spotify-theme.nix
   ];
 
   home.username = "mc";
@@ -137,13 +132,6 @@ in
     # Games & emulation
     prismlauncher
     heroic
-    # 26.05's bottles (63.2) hardcodes a connectivity check against
-    # ping.usebottles.com, currently down upstream (HTTP 522) - pulled from
-    # nixpkgs-unstable instead, where Bottles 67.7+ fixed this (see flake.nix).
-    # removeWarningPopup silences nixpkgs' own "Unsupported Environment"
-    # nag dialog (it only ships officially as a Flatpak; this is a purely
-    # cosmetic, package-provided override, not a functional change).
-    (pkgsUnstable.bottles.override { removeWarningPopup = true; })
     cemu
     dolphin-emu
     azahar
@@ -170,75 +158,6 @@ in
     # System & fun
     hyfetch
   ];
-
-  # Reverted back to spicetify-nix's declarative build-time patching - the
-  # imperative CLI + matugen flow (writable Spotify copy, spicetify watch -s)
-  # didn't actually get live color updates reaching Spotify, and wasn't
-  # worth the extra moving parts without that working. Static Catppuccin
-  # Mauve again, same as before.
-  programs.spicetify =
-    let
-      spicePkgs = inputs.spicetify-nix.legacyPackages.${pkgs.stdenv.hostPlatform.system};
-    in
-    {
-      enable = true;
-      theme = spicePkgs.themes.catppuccin;
-      # The bundled catppuccin theme only ships flavours, not accents - every
-      # accent-bearing key in its [mocha] section is a neutral grey. Reuse the
-      # rest of that section verbatim and override just those keys to mauve.
-      customColorScheme = {
-        text               = "cdd6f4";
-        subtext            = "cdd6f4";
-        main               = "1e1e2e";
-        main-elevated      = "313244";
-        highlight          = "313344";
-        highlight-elevated = "45475a";
-        sidebar            = "181825";
-        player             = "11111b";
-        card               = "313244";
-        shadow             = "181825";
-        selected-row       = "cba6f7";
-        button             = "7f849c";
-        button-active      = "cba6f7";
-        button-disabled    = "6c7086";
-        tab-active         = "313244";
-        notification       = "cba6f7";
-        notification-error = "f38ba8";
-        equalizer          = "cba6f7";
-        misc               = "45475a";
-
-        crust              = "11111b";
-        mantle             = "181825";
-        base               = "1e1e2e";
-        surface0           = "313244";
-        surface1           = "45475a";
-        surface2           = "585b70";
-        overlay0           = "6c7086";
-        overlay1           = "7f849c";
-        overlay2           = "9399b2";
-        rosewater          = "f5e0dc";
-        flamingo           = "f2cdcd";
-        pink               = "f5c2e7";
-        maroon             = "eba0ac";
-        red                = "f38ba8";
-        peach              = "fab387";
-        yellow             = "f9e2af";
-        green              = "a6e3a1";
-        teal               = "94e2d5";
-        sapphire           = "74c7ec";
-        blue               = "89b4fa";
-        sky                = "89dceb";
-        mauve              = "cba6f7";
-        lavender           = "b4befe";
-      };
-      enabledExtensions = with spicePkgs.extensions; [
-        shuffle
-        beautifulLyrics
-        adblockify
-        volumePercentage
-        copyLyrics
-      ];
-    };
 
   xdg.configFile."Vencord/themes/catppuccin-mocha-mauve.theme.css".source =
     catppuccinVencordTheme;
