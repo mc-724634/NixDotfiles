@@ -5,17 +5,21 @@ output, so Spotify tracks the current wallpaper the same way GTK/Qt already
 do. Run on every DMS color-scheme change (wired up via a systemd path unit
 watching dank-colors.css).
 
-Writes two things:
+Writes/pushes three things:
   - ~/.config/spicetify/Themes/dynamic/color.ini - read by `spicetify apply`
     whenever the writable Spotify copy gets rebuilt (package update).
   - .../Apps/xpui/colors.css inside that writable copy, if it already exists -
-    patched directly, in spicetify's own generated format. This is what
-    Spotify actually reads (as CSS custom properties, via the vendored
-    Catppuccin theme's user.css) on its *next launch* - no re-run of
-    `spicetify apply` needed for an already-patched install. (Spotify doesn't
-    hot-reload a running window's CSS from disk, same as Caelestia's own
-    spicetify integration - only freshly-(re)launched instances pick up the
-    new palette.)
+    patched directly, in spicetify's own generated format. Covers the case
+    where Spotify isn't running right now - whenever it's next launched,
+    it'll pick up the current palette.
+  - If Spotify *is* currently running (launched with the debug port this
+    module's desktop entry always adds), the same values get pushed live
+    into the already-open window as inline CSS custom properties via the
+    Chrome DevTools Protocol - instant recolor, no reload, no relaunch.
+    This is deliberately not `spicetify watch -s` (what Caelestia itself
+    uses): that does the same push, but via a full page reload each time,
+    which is a visible interruption and an unverified risk to playback
+    state. Setting the properties directly on the live DOM avoids both.
 
 DMS doesn't expose a templating hook (unlike Caelestia's own matugen
 pipeline, which this mirrors) - its GTK4 `dank-colors.css` is the richest
@@ -30,14 +34,25 @@ mauve, etc.) all collapse onto the one dynamic accent; red/maroon onto the
 destructive color. This is an approximation, not a real Catppuccin flavour.
 """
 
+import json
+import os
 import re
+import subprocess
 import sys
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 GTK_CSS = Path.home() / ".config/gtk-4.0/dank-colors.css"
 KDE_SCHEME = Path.home() / ".local/share/color-schemes/DankMatugen.colors"
 COLOR_INI = Path.home() / ".config/spicetify/Themes/dynamic/color.ini"
 LIVE_COLORS_CSS = Path.home() / ".local/share/spotify-writable/share/spotify/Apps/xpui/colors.css"
+
+# Must match the --remote-debugging-port the spotify.desktop entry launches
+# with (modules/spotify-theme.nix) - overridable so this script stays
+# testable standalone without rebuilding the Nix module.
+CDP_PORT = int(os.environ.get("SPOTIFY_CDP_PORT", "36283"))
+WEBSOCAT_BIN = os.environ.get("WEBSOCAT_BIN", "websocat")
 
 
 def parse_gtk_colors(text: str) -> dict[str, str]:
@@ -138,6 +153,41 @@ def write_live_css(values: dict[str, str]) -> None:
     tmp.replace(LIVE_COLORS_CSS)
 
 
+def push_live(values: dict[str, str]) -> None:
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{CDP_PORT}/json", timeout=0.5) as resp:
+            targets = json.load(resp)
+    except (urllib.error.URLError, OSError, ValueError):
+        return  # Spotify isn't running (or not up yet) - colors.css covers next launch.
+
+    pages = [t for t in targets if t.get("type") == "page" and "xpui.app.spotify.com" in t.get("url", "")]
+    if not pages:
+        return
+
+    def rgb(hex_color: str) -> str:
+        return ",".join(str(int(hex_color[i : i + 2], 16)) for i in (0, 2, 4))
+
+    sets = [f"s.setProperty('--spice-{k}', '#{v}')" for k, v in values.items()]
+    sets += [f"s.setProperty('--spice-rgb-{k}', '{rgb(v)}')" for k, v in values.items()]
+    expression = "(function(){var s=document.documentElement.style;" + ";".join(sets) + ";})()"
+    message = json.dumps({"id": 1, "method": "Runtime.evaluate", "params": {"expression": expression}})
+
+    for page in pages:
+        ws_url = page.get("webSocketDebuggerUrl")
+        if not ws_url:
+            continue
+        try:
+            subprocess.run(
+                [WEBSOCAT_BIN, "-n1", ws_url],
+                input=message,
+                text=True,
+                timeout=2,
+                capture_output=True,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            pass  # Best-effort - colors.css on disk is already correct either way.
+
+
 def main() -> int:
     if not GTK_CSS.exists():
         return 0
@@ -154,6 +204,7 @@ def main() -> int:
     values = build_values(gtk, subtext)
     write_ini(values)
     write_live_css(values)
+    push_live(values)
     return 0
 
 

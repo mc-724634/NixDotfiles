@@ -37,15 +37,28 @@
 #    (rosewater, mauve, etc.) are an approximation collapsed onto DMS's much
 #    smaller real color set - see sync-colors.py's docstring.
 #
-# "Live" here means what it means for Caelestia too: freshly-(re)launched
-# Spotify picks up the current wallpaper palette. A running window does not
-# hot-reload - Spotify never re-reads colors.css while already open.
+# 4. Spotify doesn't re-read colors.css on its own, and Caelestia's own fix
+#    for that (`spicetify watch -s`) turns out to force a full page reload on
+#    every change (confirmed live - "Reloaded Spotify" in its log each time),
+#    not a seamless update. sync-colors.py instead pushes the new values
+#    directly into any already-open Spotify window as inline CSS custom
+#    properties over the Chrome DevTools Protocol - instant, no reload - via
+#    the fixed --remote-debugging-port the desktop entry below always adds.
+#    That debug port only binds to 127.0.0.1, but it's a standing local
+#    attack surface for as long as Spotify is running: any other local
+#    process could attach to it and run arbitrary JS in Spotify's renderer.
+#    Accepted knowingly for the instant-recolor win on a single-user machine.
 
 let
   spicePkgs = inputs.spicetify-nix.legacyPackages.${pkgs.stdenv.hostPlatform.system};
   theme = spicePkgs.themes.catppuccin;
 
   writableSpotifyDir = "${config.home.homeDirectory}/.local/share/spotify-writable";
+
+  # Arbitrary fixed port picked to avoid colliding with the common 9222
+  # default other tools expect - must stay in sync with sync-colors.py's
+  # SPOTIFY_CDP_PORT fallback (set explicitly below regardless).
+  cdpPort = 36283;
 
   extensions = [
     spicePkgs.extensions.shuffle
@@ -100,12 +113,13 @@ in
   home.packages = [
     pkgs.spotify # unpatched - only here for its desktop entry/icons
     pkgs.spicetify-cli
+    pkgs.websocat
   ];
 
   xdg.desktopEntries.spotify = {
     name = "Spotify";
     genericName = "Music Player";
-    exec = "${writableSpotifyDir}/share/spotify/spotify %U";
+    exec = "${writableSpotifyDir}/share/spotify/spotify --remote-debugging-port=${toString cdpPort} %U";
     icon = "spotify-client";
     terminal = false;
     categories = [ "Audio" "Music" "Player" ];
@@ -126,7 +140,8 @@ in
         's|exec -a "\$0" "/nix/store/[^"]*/share/spotify/\.spotify-wrapped"|exec -a "\$0" "${writableSpotifyDir}/share/spotify/.spotify-wrapped"|' \
         "${writableSpotifyDir}/share/spotify/spotify"
 
-      run ${pkgs.python3}/bin/python3 ${../extras/spicetify/sync-colors.py}
+      run env SPOTIFY_CDP_PORT=${toString cdpPort} WEBSOCAT_BIN=${pkgs.websocat}/bin/websocat \
+        ${pkgs.python3}/bin/python3 ${../extras/spicetify/sync-colors.py}
 
       run rm -rf "$HOME/.local/state/spicetify"
       run ${pkgs.spicetify-cli}/bin/spicetify backup apply
@@ -136,6 +151,10 @@ in
     Unit.Description = "Regenerate Spotify's live color scheme from DMS's matugen output";
     Service = {
       Type = "oneshot";
+      Environment = [
+        "SPOTIFY_CDP_PORT=${toString cdpPort}"
+        "WEBSOCAT_BIN=${pkgs.websocat}/bin/websocat"
+      ];
       ExecStart = "${pkgs.python3}/bin/python3 ${../extras/spicetify/sync-colors.py}";
     };
   };
