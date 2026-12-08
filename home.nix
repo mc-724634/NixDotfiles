@@ -15,6 +15,7 @@
   home.packages = with pkgs; [
     # Development
     git
+    gh
     gcc
     wget
     python3
