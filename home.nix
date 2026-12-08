@@ -1,45 +1,5 @@
 { config, lib, pkgs, inputs, ... }:
 
-let
-  # The official Catppuccin Discord/Vencord theme hardcodes its accent ($brand)
-  # to blue for every flavour. Patch the mocha variant to mauve (to match the
-  # rest of this setup) and compile it with the same sass toolchain upstream
-  # uses, instead of relying on their remotely-hosted, accent-fixed CSS.
-  catppuccinVencordTheme =
-    let
-      discordSrc = pkgs.fetchFromGitHub {
-        owner = "catppuccin";
-        repo = "discord";
-        rev = "b9b5547f0b32296d2389716ef606de87b3c1e7c7";
-        hash = "sha256-rxvHIifq5CYIBPwFA2SpOrWT+sG/z0ItXT3sx2wbEqg=";
-      };
-      highlightjsSrc = pkgs.fetchFromGitHub {
-        owner = "catppuccin";
-        repo = "highlightjs";
-        rev = "79a8accb89c5a94010ed3968cb2b04c3d679b6ba";
-        hash = "sha256-zdXbktS/uiidSwX8BvFGxLb/J3dwKFZVDrxQV38l9G4=";
-      };
-      paletteTarball = pkgs.fetchurl {
-        url = "https://registry.npmjs.org/@catppuccin/palette/-/palette-1.8.0.tgz";
-        hash = "sha256-kv0aQd8/kQohCO9WKRCgkKD3PbII6Aj22t26VTUarpk=";
-      };
-    in
-    pkgs.runCommand "catppuccin-mocha-mauve.theme.css" {
-      nativeBuildInputs = [ pkgs.dart-sass ];
-    } ''
-      mkdir -p node_modules/@catppuccin/palette node_modules/@catppuccin/highlightjs
-      tar xzf ${paletteTarball} -C node_modules/@catppuccin/palette --strip-components=1
-      cp -r ${highlightjsSrc}/sass node_modules/@catppuccin/highlightjs/sass
-
-      cp -r ${discordSrc}/src src
-      chmod -R u+w src
-      sed -i 's/\$brand: \$blue;/\$brand: \$mauve;/' src/catppuccin-mocha.theme.scss
-
-      sass -I node_modules --no-charset --no-source-map \
-        src/catppuccin-mocha.theme.scss "$out"
-    '';
-
-in
 {
   imports = [
     ./modules/fastfetch.nix
@@ -158,9 +118,6 @@ in
     # System & fun
     hyfetch
   ];
-
-  xdg.configFile."Vencord/themes/catppuccin-mocha-mauve.theme.css".source =
-    catppuccinVencordTheme;
 
   # ── default applications (Settings → Apps → Default Apps) ──────────────
   # Used to be xdg.mimeApps.defaultApplications, which turned out to still
