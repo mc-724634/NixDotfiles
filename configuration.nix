@@ -101,35 +101,79 @@
         { command = "/run/current-system/sw/bin/bootctl status"; options = [ "NOPASSWD" ]; }
         { command = "/run/current-system/sw/bin/efibootmgr"; options = [ "NOPASSWD" ]; }
         { command = "/run/current-system/sw/bin/efibootmgr -v"; options = [ "NOPASSWD" ]; }
-        { command = "/run/current-system/sw/bin/openssl x509 -in /var/lib/sbctl/keys/PK/PK.pem -noout *"; options = [ "NOPASSWD" ]; }
-        { command = "/run/current-system/sw/bin/openssl x509 -in /var/lib/sbctl/keys/KEK/KEK.pem -noout *"; options = [ "NOPASSWD" ]; }
-        { command = "/run/current-system/sw/bin/openssl x509 -in /var/lib/sbctl/keys/db/db.pem -noout *"; options = [ "NOPASSWD" ]; }
+        # sudo matches wildcards in command ARGUMENTS against the literal
+        # string the caller supplies, and a slash is not special there (only
+        # a wildcard in the command's own path is blocked from crossing "/" -
+        # confirmed against this system's actual sudo (1.9.17p2) sudoers(5)
+        # manual, "Wildcards" section: "When matching the command line
+        # arguments... a slash does get matched by wildcards"). A trailing
+        # "/mnt/cachyos-root/*" is therefore not scoped to that directory at
+        # all - it matches "/mnt/cachyos-root/../../etc/shadow" just as
+        # readily. For `find` specifically this is the textbook sudo+find
+        # privilege-escalation pattern (GTFOBins): "*" also matches embedded
+        # spaces, so "find /mnt/cachyos-root *" matches
+        # "find /mnt/cachyos-root -exec /bin/sh \;" - a NOPASSWD root shell.
+        # The three openssl rules below had the same trailing-wildcard shape
+        # for a harmless reason (letting extra display flags like
+        # -text/-dates through), but the matching mechanism can't tell
+        # "harmless flag" from "-out /etc/cron.d/x" - tightened to exact,
+        # argument-complete commands instead.
+        #
+        # None of this removes any capability: mc already has full sudo via
+        # wheel (password-gated by default - see the plain sudoers entry,
+        # not just this extraRules block). Removing a NOPASSWD rule only
+        # means typing a password for that exact command again; it was never
+        # the only way to run it. The cat/ls/find/install wildcard rules that
+        # used to live here (reading/writing anywhere under the CachyOS
+        # mounts) are removed outright rather than re-pinned to exact paths,
+        # since this file can't know which exact paths the migration still
+        # needs - ask before re-adding any of them.
+        { command = "/run/current-system/sw/bin/openssl x509 -in /var/lib/sbctl/keys/PK/PK.pem -noout"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/openssl x509 -in /var/lib/sbctl/keys/KEK/KEK.pem -noout"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/openssl x509 -in /var/lib/sbctl/keys/db/db.pem -noout"; options = [ "NOPASSWD" ]; }
         # CachyOS lives on a separate physical disk (sda) with its own ESP -
-        # these let the Secure Boot migration mount, inspect, and write
-        # signed artifacts into it without a password each time. Still
-        # pinned to the two known CachyOS partitions/mountpoints only.
+        # these let the Secure Boot migration mount/unmount it without a
+        # password each time. Still pinned to the two known CachyOS
+        # partitions/mountpoints only, and - unlike the rules removed above -
+        # take no wildcard arguments at all, so there's nothing for a glob to
+        # escape through.
         { command = "/run/current-system/sw/bin/mount -o ro /dev/sda1 /mnt/cachyos-esp"; options = [ "NOPASSWD" ]; }
         { command = "/run/current-system/sw/bin/mount -o ro /dev/sda2 /mnt/cachyos-root"; options = [ "NOPASSWD" ]; }
         { command = "/run/current-system/sw/bin/mount -o rw /dev/sda1 /mnt/cachyos-esp"; options = [ "NOPASSWD" ]; }
         { command = "/run/current-system/sw/bin/mount -o rw /dev/sda2 /mnt/cachyos-root"; options = [ "NOPASSWD" ]; }
         { command = "/run/current-system/sw/bin/umount /mnt/cachyos-esp"; options = [ "NOPASSWD" ]; }
         { command = "/run/current-system/sw/bin/umount /mnt/cachyos-root"; options = [ "NOPASSWD" ]; }
-        { command = "/run/current-system/sw/bin/cat /mnt/cachyos-root/*"; options = [ "NOPASSWD" ]; }
-        { command = "/run/current-system/sw/bin/cat /mnt/cachyos-esp/*"; options = [ "NOPASSWD" ]; }
-        { command = "/run/current-system/sw/bin/ls /mnt/cachyos-root/*"; options = [ "NOPASSWD" ]; }
-        { command = "/run/current-system/sw/bin/ls -la /mnt/cachyos-root/*"; options = [ "NOPASSWD" ]; }
-        { command = "/run/current-system/sw/bin/find /mnt/cachyos-root *"; options = [ "NOPASSWD" ]; }
-        { command = "/run/current-system/sw/bin/find /mnt/cachyos-esp *"; options = [ "NOPASSWD" ]; }
-        { command = "/run/current-system/sw/bin/install -D -m 0400 /var/lib/sbctl/keys/db/db.key /mnt/cachyos-root/*"; options = [ "NOPASSWD" ]; }
-        { command = "/run/current-system/sw/bin/install -D -m 0444 /var/lib/sbctl/keys/db/db.pem /mnt/cachyos-root/*"; options = [ "NOPASSWD" ]; }
-        { command = "/run/current-system/sw/bin/install -D -m 0400 /var/lib/sbctl/keys/PK/PK.key /mnt/cachyos-root/*"; options = [ "NOPASSWD" ]; }
-        { command = "/run/current-system/sw/bin/install -D -m 0444 /var/lib/sbctl/keys/PK/PK.pem /mnt/cachyos-root/*"; options = [ "NOPASSWD" ]; }
-        { command = "/run/current-system/sw/bin/install -D -m 0400 /var/lib/sbctl/keys/KEK/KEK.key /mnt/cachyos-root/*"; options = [ "NOPASSWD" ]; }
-        { command = "/run/current-system/sw/bin/install -D -m 0444 /var/lib/sbctl/keys/KEK/KEK.pem /mnt/cachyos-root/*"; options = [ "NOPASSWD" ]; }
-        # Deliberately no "tee /mnt/cachyos-root/*" rule - arbitrary-content
-        # write to anywhere under CachyOS's root as root, no password. The
-        # install rules above already cover the one legitimate use case
-        # (copying the fixed key files) more safely.
+        # Re-added with the destination pinned exact (no trailing wildcard,
+        # unlike the versions removed above) once the real path was
+        # confirmed by mounting read-only and looking: CachyOS's own sbctl
+        # state mirrors this system's /var/lib/sbctl/keys layout exactly.
+        # Both source and destination are now fixed strings, so sudo's
+        # command match is an exact-string comparison with no glob
+        # semantics at all - nothing for a wildcard to exploit, because
+        # there isn't one.
+        #
+        # Verified safe beyond "no wildcard" alone, not just assumed:
+        # - Destination-symlink substitution: tested directly (`install -D
+        #   -m 0400` against a destination that was a pre-existing symlink)
+        #   - GNU install unlinks the symlink and creates a fresh regular
+        #   file in its place rather than writing through it. Confirmed
+        #   empirically on this system's actual coreutils, not read from a
+        #   man page.
+        # - Even if that weren't true: both the source
+        #   (/var/lib/sbctl/keys/*) and destination
+        #   (/mnt/cachyos-root/var/lib/sbctl/keys/*) trees are root:root,
+        #   mode 0755 directories / 0400-0444 files, confirmed not
+        #   writable by mc - no permission to stage a malicious symlink in
+        #   either tree in the first place, regardless of install's own
+        #   behavior.
+        # - No existing symlinks found anywhere under
+        #   /mnt/cachyos-root/var/lib/sbctl at the time this was verified.
+        { command = "/run/current-system/sw/bin/install -D -m 0400 /var/lib/sbctl/keys/db/db.key /mnt/cachyos-root/var/lib/sbctl/keys/db/db.key"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/install -D -m 0444 /var/lib/sbctl/keys/db/db.pem /mnt/cachyos-root/var/lib/sbctl/keys/db/db.pem"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/install -D -m 0400 /var/lib/sbctl/keys/PK/PK.key /mnt/cachyos-root/var/lib/sbctl/keys/PK/PK.key"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/install -D -m 0444 /var/lib/sbctl/keys/PK/PK.pem /mnt/cachyos-root/var/lib/sbctl/keys/PK/PK.pem"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/install -D -m 0400 /var/lib/sbctl/keys/KEK/KEK.key /mnt/cachyos-root/var/lib/sbctl/keys/KEK/KEK.key"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/install -D -m 0444 /var/lib/sbctl/keys/KEK/KEK.pem /mnt/cachyos-root/var/lib/sbctl/keys/KEK/KEK.pem"; options = [ "NOPASSWD" ]; }
       ];
     }
   ];
