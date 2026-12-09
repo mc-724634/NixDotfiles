@@ -1,4 +1,4 @@
-{ pkgs, lib, helium-flake, nur, ... }:
+{ pkgs, lib, config, helium-flake, nur, dux-greeter, ... }:
 
 {
   imports = [
@@ -269,6 +269,128 @@
     enable = true;
     compositor.name = "hyprland";
     configHome = "/home/mc";
+    # dms-greeter's own package wrapper only puts qtsvg + qtdeclarative on
+    # QT_PLUGIN_PATH, unlike dux-shell's own "dms" binary which also carries
+    # qtimageformats - so the greeter's Qt has no WebP decoder at all. Any
+    # .webp wallpaper (the default dux-shell wallpapers are .webp) silently
+    # fails to load and falls back to a blank/default background, even
+    # though the synced cache file (confirmed correct via checksum) is
+    # perfectly readable. Setting this as an env var on the greetd unit
+    # didn't survive into the actual greeter process (greetd/PAM constructs
+    # a fresh session environment for the "greeter" user rather than
+    # inheriting the unit's), so it has to be baked directly into the
+    # binary's own wrapper the same way qtsvg/qtdeclarative already are.
+    package = pkgs.symlinkJoin {
+      name = "dms-greeter-with-webp";
+      paths = [
+        (dux-greeter.packages.${pkgs.stdenv.hostPlatform.system}.dms-greeter.override {
+          duxQtBase = config.programs.dms-greeter.duxQtBase.package;
+        })
+      ];
+      nativeBuildInputs = [ pkgs.makeWrapper ];
+      postBuild = ''
+        wrapProgram $out/bin/dms-greeter \
+          --prefix QT_PLUGIN_PATH : "${pkgs.qt6.qtimageformats}/lib/qt-6/plugins" \
+          --prefix NIXPKGS_QT6_QML_IMPORT_PATH : "${pkgs.qt6.qtimageformats}/lib/qt-6/qml"
+      '';
+    };
+  };
+  # dms-greeter's own sync (the module's systemd.services.greetd.preStart)
+  # only runs once, when the greetd unit itself starts - it does NOT re-run
+  # on every logout, so a wallpaper changed mid-session stays stale on the
+  # login screen until the next reboot/service-restart, even though the
+  # lock screen (rendered live inside the running Dux Shell session) always
+  # matches. This re-runs the same copy/rewrite logic reactively whenever
+  # the live config files change, so the greeter's cache in
+  # /var/lib/dms-greeter stays current without needing a restart.
+  systemd.services.dms-greeter-sync = {
+    description = "Re-sync Dux Shell wallpaper/theme into the dms-greeter cache";
+    # session.json gets rewritten constantly during normal use (idle-inhibit
+    # toggles, brightness, media-player state - not just wallpaper changes),
+    # so this fires far more often than systemd's default 5-starts/10s limit
+    # allows. Without disabling it, a burst of unrelated writes permanently
+    # fails both this service and the watching .path unit until someone runs
+    # `systemctl reset-failed` - defeating the point of an automatic watch.
+    startLimitIntervalSec = 0;
+    serviceConfig.Type = "oneshot";
+    script =
+      let
+        jq = lib.getExe pkgs.jq;
+        cacheDir = "/var/lib/dms-greeter";
+        user = config.services.greetd.settings.default_session.user;
+        configFiles = [
+          "/home/mc/.config/dms/settings.json"
+          "/home/mc/.local/state/dms/session.json"
+          "/home/mc/.cache/dms/dms-colors.json"
+        ];
+      in
+      ''
+        cd ${cacheDir}
+        ${lib.concatStringsSep "\n" (
+          lib.map (f: ''
+            if [ -f "${f}" ]; then
+                cp "${f}" .
+            fi
+          '') configFiles
+        )}
+
+        if [ -f session.json ]; then
+            copy_wallpaper() {
+                local path=$(${jq} -r ".$1 // empty" session.json)
+                if [ -f "$path" ]; then
+                    cp "$path" "$2"
+                    ${jq} ".$1 = \"${cacheDir}/$2\"" session.json > session.tmp
+                    mv session.tmp session.json
+                fi
+            }
+
+            copy_monitor_wallpapers() {
+                ${jq} -r ".$1 // {} | to_entries[] | .key + \":\" + .value" session.json 2>/dev/null | while IFS=: read monitor path; do
+                    local dest="$2-$(echo "$monitor" | tr -c '[:alnum:]' '-')"
+                    if [ -f "$path" ]; then
+                        cp "$path" "$dest"
+                        ${jq} --arg m "$monitor" --arg p "${cacheDir}/$dest" ".$1[\$m] = \$p" session.json > session.tmp
+                        mv session.tmp session.json
+                    fi
+                done
+            }
+
+            copy_wallpaper "wallpaperPath" "wallpaper"
+            copy_wallpaper "wallpaperPathLight" "wallpaper-light"
+            copy_wallpaper "wallpaperPathDark" "wallpaper-dark"
+            copy_monitor_wallpapers "monitorWallpapers" "wallpaper-monitor"
+            copy_monitor_wallpapers "monitorWallpapersLight" "wallpaper-monitor-light"
+            copy_monitor_wallpapers "monitorWallpapersDark" "wallpaper-monitor-dark"
+        fi
+
+        if [ -f settings.json ]; then
+            theme_file="$(${jq} -r '.customThemeFile // empty' settings.json)"
+            if [ -f "$theme_file" ] && [ -r "$theme_file" ]; then
+                cp "$theme_file" custom-theme.json
+                mv settings.json settings.orig.json
+                ${jq} '.customThemeFile = "${cacheDir}/custom-theme.json"' settings.orig.json > settings.json
+            fi
+            lock_wallpaper="$(${jq} -r '.lockScreenWallpaperPath // empty' settings.json)"
+            if [ -f "$lock_wallpaper" ] && [ -r "$lock_wallpaper" ]; then
+                cp "$lock_wallpaper" wallpaper-lock
+                ${jq} '.lockScreenWallpaperPath = "${cacheDir}/wallpaper-lock"' settings.json > settings.tmp
+                mv settings.tmp settings.json
+            fi
+        fi
+
+        mv dms-colors.json colors.json || :
+        chown ${user}: * || :
+      '';
+  };
+  systemd.paths.dms-greeter-sync = {
+    description = "Watch Dux Shell config for changes to re-sync the dms-greeter cache";
+    wantedBy = [ "multi-user.target" ];
+    startLimitIntervalSec = 0;
+    pathConfig.PathChanged = [
+      "/home/mc/.config/dms/settings.json"
+      "/home/mc/.local/state/dms/session.json"
+      "/home/mc/.cache/dms/dms-colors.json"
+    ];
   };
   programs.hyprland.enable = true;
   # Hyprland's own packaged session launcher (start-hyprland) invokes UWSM

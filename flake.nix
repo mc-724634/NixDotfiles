@@ -62,7 +62,7 @@
 
   outputs = inputs@{ nixpkgs, home-manager, helium-flake, lanzaboote, nur, ... }: {
     nixosConfigurations.nixos = nixpkgs.lib.nixosSystem {
-      specialArgs = { inherit helium-flake nur; };
+      specialArgs = { inherit helium-flake nur; dux-greeter = inputs.dux-greeter; };
       modules = [
         ./configuration.nix
         home-manager.nixosModules.home-manager
