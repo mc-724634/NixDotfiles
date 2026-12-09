@@ -5,6 +5,7 @@
     ./modules/fastfetch.nix
     ./modules/shell.nix   # fish, starship, ghostty
     ./modules/hyprland.nix
+    ./modules/theming.nix
     ./modules/spotify-theme.nix
   ];
 
