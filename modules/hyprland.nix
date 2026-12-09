@@ -219,6 +219,14 @@ in
   # actual switch, since that wasn't run this pass.)
   xdg.configFile."hypr/dms/user-config.lua".source = userConfig;
 
+  # Same "always symlinked, nothing else ever writes here" reasoning as
+  # user-config.lua above - this is what binds-user.lua's SUPER+N binds
+  # shell out to for monitor-independent 1-10 workspace ranges per monitor.
+  home.file.".local/bin/hypr-ws-switch" = {
+    source = ../extras/hyprland/scripts/hypr-ws-switch.sh;
+    executable = true;
+  };
+
   home.activation.seedHyprlandConfig =
     let
       seeds = [

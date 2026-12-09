@@ -42,22 +42,37 @@ hl.on("hyprland.start", function()
 	hl.exec_cmd("systemctl --user set-environment QT_QPA_PLATFORMTHEME=qt6ct QT_QPA_PLATFORMTHEME_QT6=qt6ct NIXOS_OZONE_WL=1")
 end)
 
--- With no explicit monitor/workspace binding, Hyprland just assigns the
--- next free workspace to each monitor in connection order - DP-1 (primary)
--- got 1, HDMI-A-1 got 2 by sheer luck of being detected second. Binding
--- HDMI-A-1 to workspace 10 persistently gives it a fixed, predictable slot
--- instead of silently eating into the 1-9 range shared with the main
--- monitor. Monitor name confirmed live via `hyprctl monitors`.
+-- Hyprland workspaces are global IDs, not per-monitor slots - "1" is one
+-- workspace that belongs to whichever monitor last claimed it. To get
+-- independent, switchable 1-10 ranges per monitor (rather than a single
+-- shared 1-9 range plus HDMI-A-1 permanently spilling over onto 10), DP-1
+-- (primary) owns workspaces 1-10 and HDMI-A-1 owns 11-20 as the real global
+-- IDs. The SUPER+N binds in binds-user.lua shell out to
+-- ~/.local/bin/hypr-ws-switch, which adds the +10 offset whenever HDMI-A-1
+-- is focused, so both monitors present as their own "1-10" at the keybind
+-- level. Monitor names confirmed live via `hyprctl monitors`.
 --
--- `persistent` alone only reserves workspace 10 for this monitor (keeps it
--- alive when empty, anything sent there lands here) - it does NOT stop
--- Hyprland's separate built-in "assign the next free workspace to each
--- monitor at connect time" logic, which is a different code path entirely
--- and kept handing HDMI-A-1 workspace 2 on every session start regardless
--- of this rule (confirmed live via `hyprctl workspacerules` showing
--- `default: <unset>`). `default = true` is what actually makes workspace 10
--- the one the monitor opens on, instead of that auto-picked 2.
-hl.workspace_rule({ workspace = "10", monitor = "HDMI-A-1", persistent = true, default = true })
+-- `persistent` is deliberately only on workspace 1 and 11 (one per
+-- monitor), not the whole range - it keeps a workspace alive and visible in
+-- DMS's workspace indicator even while empty, which is correct for the one
+-- each monitor always has, but applying it to all 20 made every unused
+-- slot permanently appear in the indicator too (confirmed live: all 10 per
+-- monitor showed up immediately after this rule went in, versus only the
+-- ones actually in use before). Workspaces 2-10/12-20 fall back to
+-- Hyprland's normal behavior - created on first visit, destroyed once
+-- empty and left - same as how 2-9 already behaved on DP-1 before this
+-- change; the `monitor` binding alone is still enough to pin which screen
+-- each one opens on when it's created.
+--
+-- `default = true` on 1 and 11 is what makes each monitor actually open on
+-- its own workspace 1 at session start, instead of Hyprland's separate
+-- built-in "assign the next free global workspace at connect time" logic
+-- (confirmed live via `hyprctl workspacerules` showing `default: <unset>`
+-- handing out whatever was next in the global sequence otherwise).
+for i = 1, 10 do
+	hl.workspace_rule({ workspace = tostring(i), monitor = "DP-1", persistent = (i == 1), default = (i == 1) })
+	hl.workspace_rule({ workspace = tostring(i + 10), monitor = "HDMI-A-1", persistent = (i == 1), default = (i == 1) })
+end
 
 -- follow_mouse used to be hardcoded here (= 1, strict focus-follows-mouse),
 -- but DMS's own Settings > Input > Mouse & Touchpad page has a "Focus
