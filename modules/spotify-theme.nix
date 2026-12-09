@@ -144,7 +144,10 @@ in
         ${pkgs.python3}/bin/python3 ${../extras/spicetify/sync-colors.py}
 
       run rm -rf "$HOME/.local/state/spicetify"
-      run ${pkgs.spicetify-cli}/bin/spicetify backup apply
+      # -n: spicetify's commands restart/launch Spotify by default after
+      # running - undesired here since this activation script runs on every
+      # switch regardless of whether Spotify should be open right now.
+      run ${pkgs.spicetify-cli}/bin/spicetify -n backup apply
     '';
 
   systemd.user.services.dank-spicetify-sync = {
