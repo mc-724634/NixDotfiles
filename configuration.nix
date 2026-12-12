@@ -1,4 +1,4 @@
-{ pkgs, lib, config, helium-flake, nur, dux-greeter, ... }:
+{ pkgs, lib, config, helium-flake, dux-greeter, ... }:
 
 {
   imports = [
@@ -19,20 +19,6 @@
         postBuild = ''
           wrapProgram $out/bin/blender --set LD_PRELOAD "${prev.rocmPackages.rocm-comgr}/lib/libamd_comgr.so.3"
         '';
-      };
-    })
-    (final: prev: {
-      # nixpkgs' own kdePackages.qt6ct has no KDE theming support at all
-      # (upstream qt6ct, not the qt6ct-kde fork - open, unresolved nixpkgs
-      # issue #489021). NUR's ilya-fedin/nur-repository ships the patched
-      # build (confirmed: pulls in kcolorscheme/kiconthemes as real deps,
-      # drop-in replacement for the plain package - same binary, same
-      # plugin layout). Overriding it here means every existing use of
-      # kdePackages.qt6ct (home-manager's qt.platformTheme.name = "qtct" in
-      # modules/hyprland.nix) picks up the fix automatically, nothing else
-      # needs to change.
-      kdePackages = prev.kdePackages // {
-        qt6ct = nur.legacyPackages.${prev.system}.repos.ilya-fedin.qt6ct;
       };
     })
   ];
@@ -99,7 +85,16 @@
         { command = "/run/current-system/sw/bin/sbctl sign-all"; options = [ "NOPASSWD" ]; }
         { command = "/run/current-system/sw/bin/sbctl generate-bundles"; options = [ "NOPASSWD" ]; }
         { command = "/run/current-system/sw/bin/bootctl status"; options = [ "NOPASSWD" ]; }
-        { command = "/run/current-system/sw/bin/efibootmgr"; options = [ "NOPASSWD" ]; }
+        # The `""` means "no arguments". A sudoers command listed WITHOUT
+        # arguments may be run with ANY arguments (sudoers(5), "If no
+        # command line arguments are specified, the user may run the command
+        # with any arguments they choose") - so a bare efibootmgr here meant
+        # passwordless -c/-B/-o/-n: creating, deleting and reordering UEFI
+        # boot entries, not just the listing it was added for. Confirmed
+        # before the fix: `sudo -n efibootmgr -V` ran as root, while
+        # `sudo -n bootctl --version` (exact rule "bootctl status") asked for
+        # a password. BootNext is the polkit rule's job (below).
+        { command = ''/run/current-system/sw/bin/efibootmgr ""''; options = [ "NOPASSWD" ]; }
         { command = "/run/current-system/sw/bin/efibootmgr -v"; options = [ "NOPASSWD" ]; }
         # sudo matches wildcards in command ARGUMENTS against the literal
         # string the caller supplies, and a slash is not special there (only
@@ -137,10 +132,26 @@
         # partitions/mountpoints only, and - unlike the rules removed above -
         # take no wildcard arguments at all, so there's nothing for a glob to
         # escape through.
-        { command = "/run/current-system/sw/bin/mount -o ro /dev/sda1 /mnt/cachyos-esp"; options = [ "NOPASSWD" ]; }
-        { command = "/run/current-system/sw/bin/mount -o ro /dev/sda2 /mnt/cachyos-root"; options = [ "NOPASSWD" ]; }
-        { command = "/run/current-system/sw/bin/mount -o rw /dev/sda1 /mnt/cachyos-esp"; options = [ "NOPASSWD" ]; }
-        { command = "/run/current-system/sw/bin/mount -o rw /dev/sda2 /mnt/cachyos-root"; options = [ "NOPASSWD" ]; }
+        #
+        # nosuid,nodev are load-bearing, not hygiene. sda2 is a whole foreign
+        # Linux root (ext4, unencrypted), which normally contains setuid-root
+        # binaries, and this system's /lib64/ld-linux-x86-64.so.2 is nix-ld
+        # (programs.nix-ld below). nix-ld takes the real loader from $NIX_LD
+        # with no secure-exec (AT_SECURE) check - unlike glibc's own loader;
+        # confirmed in nix-ld 2.0.6's source. With setuid honored on that
+        # mount, `NIX_LD=<any file> /mnt/cachyos-root/usr/bin/<setuid binary>`
+        # would run that file as root: a passwordless root shell through
+        # these rules. nosuid makes the kernel ignore setuid bits and file
+        # capabilities there. The ESP (vfat) can't carry setuid bits at all;
+        # same options for consistency. The old option-less commands still
+        # work, with a password (wheel). `\\,` here becomes `\,` in sudoers,
+        # which requires commas in arguments to be escaped (a bare comma
+        # separates commands); the command typed is plain
+        # `sudo mount -o ro,nosuid,nodev /dev/sda2 /mnt/cachyos-root`.
+        { command = "/run/current-system/sw/bin/mount -o ro\\,nosuid\\,nodev /dev/sda1 /mnt/cachyos-esp"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/mount -o ro\\,nosuid\\,nodev /dev/sda2 /mnt/cachyos-root"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/mount -o rw\\,nosuid\\,nodev /dev/sda1 /mnt/cachyos-esp"; options = [ "NOPASSWD" ]; }
+        { command = "/run/current-system/sw/bin/mount -o rw\\,nosuid\\,nodev /dev/sda2 /mnt/cachyos-root"; options = [ "NOPASSWD" ]; }
         { command = "/run/current-system/sw/bin/umount /mnt/cachyos-esp"; options = [ "NOPASSWD" ]; }
         { command = "/run/current-system/sw/bin/umount /mnt/cachyos-root"; options = [ "NOPASSWD" ]; }
         # Re-added with the destination pinned exact (no trailing wildcard,
@@ -268,7 +279,7 @@
   programs.dms-greeter = {
     enable = true;
     compositor.name = "hyprland";
-    configHome = "/home/mc";
+    configHome = config.users.users.mc.home;
     # dms-greeter's own package wrapper only puts qtsvg + qtdeclarative on
     # QT_PLUGIN_PATH, unlike dux-shell's own "dms" binary which also carries
     # qtimageformats - so the greeter's Qt has no WebP decoder at all. Any
@@ -300,9 +311,20 @@
   # on every logout, so a wallpaper changed mid-session stays stale on the
   # login screen until the next reboot/service-restart, even though the
   # lock screen (rendered live inside the running Dux Shell session) always
-  # matches. This re-runs the same copy/rewrite logic reactively whenever
-  # the live config files change, so the greeter's cache in
-  # /var/lib/dms-greeter stays current without needing a restart.
+  # matches. This re-runs that same script whenever the live config files
+  # change, so the greeter's cache in /var/lib/dms-greeter stays current
+  # without needing a restart. It reuses the module's preStart verbatim
+  # rather than carrying a copy, so it can never drift from upstream.
+  #
+  # Hardening: the script runs as root over files user mc controls (the
+  # config files themselves, and wallpaper/theme paths read *out of* them),
+  # and the .path unit below lets mc trigger it at will. The sandbox
+  # confines every write to the greeter cache (so a planted symlink can't
+  # turn root's cp/mv/chown into a write anywhere else on the system), hides
+  # the Secure Boot signing keys outright, and drops the network.
+  # ProtectHome is needed on top of ProtectSystem=strict: "strict" leaves
+  # /home, /root and /run/user writable on purpose (verified with a sandbox
+  # probe) - the script only ever reads from /home.
   systemd.services.dms-greeter-sync = {
     description = "Re-sync Dux Shell wallpaper/theme into the dms-greeter cache";
     # session.json gets rewritten constantly during normal use (idle-inhibit
@@ -311,86 +333,29 @@
     # allows. Without disabling it, a burst of unrelated writes permanently
     # fails both this service and the watching .path unit until someone runs
     # `systemctl reset-failed` - defeating the point of an automatic watch.
+    # (Measured: ~100 runs/hour at peak, ~110 KB copied per run - cheap.)
     startLimitIntervalSec = 0;
-    serviceConfig.Type = "oneshot";
-    script =
-      let
-        jq = lib.getExe pkgs.jq;
-        cacheDir = "/var/lib/dms-greeter";
-        user = config.services.greetd.settings.default_session.user;
-        configFiles = [
-          "/home/mc/.config/dms/settings.json"
-          "/home/mc/.local/state/dms/session.json"
-          "/home/mc/.cache/dms/dms-colors.json"
-        ];
-      in
-      ''
-        cd ${cacheDir}
-        ${lib.concatStringsSep "\n" (
-          lib.map (f: ''
-            if [ -f "${f}" ]; then
-                cp "${f}" .
-            fi
-          '') configFiles
-        )}
-
-        if [ -f session.json ]; then
-            copy_wallpaper() {
-                local path=$(${jq} -r ".$1 // empty" session.json)
-                if [ -f "$path" ]; then
-                    cp "$path" "$2"
-                    ${jq} ".$1 = \"${cacheDir}/$2\"" session.json > session.tmp
-                    mv session.tmp session.json
-                fi
-            }
-
-            copy_monitor_wallpapers() {
-                ${jq} -r ".$1 // {} | to_entries[] | .key + \":\" + .value" session.json 2>/dev/null | while IFS=: read monitor path; do
-                    local dest="$2-$(echo "$monitor" | tr -c '[:alnum:]' '-')"
-                    if [ -f "$path" ]; then
-                        cp "$path" "$dest"
-                        ${jq} --arg m "$monitor" --arg p "${cacheDir}/$dest" ".$1[\$m] = \$p" session.json > session.tmp
-                        mv session.tmp session.json
-                    fi
-                done
-            }
-
-            copy_wallpaper "wallpaperPath" "wallpaper"
-            copy_wallpaper "wallpaperPathLight" "wallpaper-light"
-            copy_wallpaper "wallpaperPathDark" "wallpaper-dark"
-            copy_monitor_wallpapers "monitorWallpapers" "wallpaper-monitor"
-            copy_monitor_wallpapers "monitorWallpapersLight" "wallpaper-monitor-light"
-            copy_monitor_wallpapers "monitorWallpapersDark" "wallpaper-monitor-dark"
-        fi
-
-        if [ -f settings.json ]; then
-            theme_file="$(${jq} -r '.customThemeFile // empty' settings.json)"
-            if [ -f "$theme_file" ] && [ -r "$theme_file" ]; then
-                cp "$theme_file" custom-theme.json
-                mv settings.json settings.orig.json
-                ${jq} '.customThemeFile = "${cacheDir}/custom-theme.json"' settings.orig.json > settings.json
-            fi
-            lock_wallpaper="$(${jq} -r '.lockScreenWallpaperPath // empty' settings.json)"
-            if [ -f "$lock_wallpaper" ] && [ -r "$lock_wallpaper" ]; then
-                cp "$lock_wallpaper" wallpaper-lock
-                ${jq} '.lockScreenWallpaperPath = "${cacheDir}/wallpaper-lock"' settings.json > settings.tmp
-                mv settings.tmp settings.json
-            fi
-        fi
-
-        mv dms-colors.json colors.json || :
-        chown ${user}: * || :
-      '';
+    script = config.systemd.services.greetd.preStart;
+    serviceConfig = {
+      Type = "oneshot";
+      ProtectSystem = "strict";
+      ProtectHome = "read-only";
+      ReadWritePaths = [ "/var/lib/dms-greeter" ];
+      InaccessiblePaths = [ "-/var/lib/sbctl" ];
+      PrivateNetwork = true;
+      PrivateTmp = true;
+      NoNewPrivileges = true;
+    };
   };
   systemd.paths.dms-greeter-sync = {
     description = "Watch Dux Shell config for changes to re-sync the dms-greeter cache";
     wantedBy = [ "multi-user.target" ];
     startLimitIntervalSec = 0;
-    pathConfig.PathChanged = [
-      "/home/mc/.config/dms/settings.json"
-      "/home/mc/.local/state/dms/session.json"
-      "/home/mc/.cache/dms/dms-colors.json"
-    ];
+    # The module's own list, minus its pre-2.0 "DankMaterialShell" paths
+    # (kept upstream for old installs; never present here) - watching those
+    # would only add inotify watches on ~/.config, ~/.cache and ~/.local/state.
+    pathConfig.PathChanged = lib.filter (f: !lib.hasInfix "/DankMaterialShell/" f)
+      config.programs.dms-greeter.configFiles;
   };
   programs.hyprland.enable = true;
   # Hyprland's own packaged session launcher (start-hyprland) invokes UWSM

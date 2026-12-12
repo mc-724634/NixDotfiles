@@ -1,5 +1,15 @@
 { config, lib, pkgs, ... }:
 
+let
+  # One font identity for GTK and Qt: the two families configuration.nix
+  # installs on purpose (fonts.packages), at the size GTK apps already
+  # rendered with. Feeds both dconf (GTK, below) and qtengine (Qt, below).
+  fonts = {
+    ui = { family = "Noto Sans"; size = 10; };
+    mono = { family = "Hack"; size = 10; };
+  };
+  fontName = f: "${f.family} ${toString f.size}";
+in
 {
   # "Communication with the local password server failed" on smb:// (and
   # any other GVFS network-location) connections - GVFS needs a running
@@ -11,62 +21,35 @@
   # a systemd user service and registers it for the secrets D-Bus name.
   services.gnome-keyring.enable = true;
 
-  # DMS's own dynamic theming writes matugen-generated colors straight into
-  # ~/.config/qt5ct/colors/matugen.conf and qt6ct/colors/matugen.conf - the
-  # gtk3 platform theme bridge (tried first) made Qt apps render with a
-  # GTK-ish widget style, but never actually picks up DMS's colors, since
-  # that pipeline specifically targets qt5ct/qt6ct, not gtk3. "qtct" is
-  # home-manager's option name for this pairing - installs both qt5ct and
-  # qt6ct and sets QT_QPA_PLATFORMTHEME=qt5ct accordingly.
+  # ── Qt ──────────────────────────────────────────────────────────────────
+  # Platform theme: qtengine. Full investigation and evidence:
+  # docs/audits/2026-12-12-qt-theming-investigation.md
+  #
+  # DMS publishes its Qt colors as a KDE color scheme,
+  # ~/.local/share/color-schemes/DankMatugen.colors (its "kcolorscheme"
+  # matugen template, regenerated on every wallpaper/theme change). Only a
+  # KDE-aware platform theme can read that format. The previous setup
+  # (home-manager's "qtct" = plain upstream qt5ct/qt6ct) can't, and every Qt
+  # app silently fell back to Qt's stock light palette. The NUR qt6ct-kde
+  # overlay meant to fix that replaced kdePackages.qt6ct, but home-manager
+  # installs qt6Packages.qt6ct, so the fix never reached the system.
+  #
+  # qtengine reads the KDE scheme natively (KColorScheme), is packaged in
+  # nixpkgs (Hydra-cached), is a first-class DMS target (`dms matugen
+  # qtengine`, `dms doctor`), and repaints running apps when DMS rewrites the
+  # scheme file. It is Qt6-only; every Qt GUI app on this system is Qt6.
+  #
+  # The qt module puts QT_QPA_PLATFORMTHEME=qtengine in BOTH login-shell
+  # variables and ~/.config/environment.d (the systemd user manager: DMS,
+  # portals, everything DMS launches), and the plugin on QT_PLUGIN_PATH.
+  # Processes Hyprland spawns directly get the same value from
+  # user-config.lua, substituted from this option by modules/hyprland.nix.
   qt = {
     enable = true;
-    platformTheme.name = "qtct";
-  };
-
-  # home-manager's qt.platformTheme has a side effect worth being precise
-  # about (traced through home-manager's own modules/qt.nix and
-  # modules/systemd.nix source): qt.nix contributes QT_QPA_PLATFORMTHEME=
-  # "qt5ct" to TWO separate, non-communicating options - home.sessionVariables
-  # (reaches login shells, e.g. fish - our mkForce below correctly wins
-  # there, confirmed live) AND systemd.user.sessionVariables, which compiles
-  # to ~/.config/environment.d/10-home-manager.conf and is read once by
-  # systemd --user at its own startup. This file never touches that second
-  # option, so qt.nix's "qt5ct" is uncontested there.
-  #
-  # Systemd user services (DMS, via
-  # programs.dank-material-shell.systemd.enable) inherit from that second,
-  # untouched path - not from home.sessionVariables - so the mkForce below
-  # reaches login shells but NOT DMS. What actually reaches DMS is the
-  # explicit `systemctl --user set-environment` call in user-config.lua's
-  # hyprland.start hook: confirmed live for QT_QPA_PLATFORMTHEME_QT6 and
-  # NIXOS_OZONE_WL (nothing else declares either, so the runtime override
-  # sticks), but NOT for the bare QT_QPA_PLATFORMTHEME - it's fighting
-  # environment.d's qt5ct baseline, which reasserts on every systemd --user
-  # restart while the hook only fires once per Hyprland start.
-  #
-  # Deliberately left as-is rather than also forcing
-  # systemd.user.sessionVariables.QT_QPA_PLATFORMTHEME here: DMS's own check
-  # (quickshell/Modules/Settings/WallpaperColorsTab.qml in the dux-shell
-  # source) accepts QT_QPA_PLATFORMTHEME_QT6=="qt6ct" on its own as
-  # sufficient - confirmed by reading that exact condition - so DMS seeing
-  # "qt5ct" for the bare variable has no actual effect on anything. See
-  # docs/audits/final-comprehensive-audit.md (Finding F6) for the full trace.
-  #
-  # NIXOS_OZONE_WL rides along in this same block for an unrelated reason
-  # (XWayland<->native-Wayland drag-and-drop, not theming) - kept here
-  # rather than split into modules/hyprland.nix so this option has exactly
-  # one declaration site instead of two.
-  home.sessionVariables = {
-    QT_QPA_PLATFORMTHEME = lib.mkForce "qt6ct";
-    QT_QPA_PLATFORMTHEME_QT6 = "qt6ct";
-    # Without this, Helium's wrapper (and other Ozone/Electron apps) never
-    # add --ozone-platform-hint=auto, so they run as XWayland clients.
-    # Hyprland's XWayland<->native-Wayland drag-and-drop bridging is far
-    # less reliable than KWin's/Mutter's, so drags from an XWayland browser
-    # onto a native Wayland window (e.g. Ghostty) silently fail - confirmed
-    # live via hyprctl clients (xwayland=false on the target) and Helium's
-    # own nix-flake source gating --ozone-platform-hint=auto on this var.
-    NIXOS_OZONE_WL = "1";
+    platformTheme = {
+      name = "qtengine";
+      package = pkgs.qtengine;
+    };
   };
 
   # tela-icon-theme and bibata-cursors are just the packages - makes them
@@ -76,41 +59,99 @@
   # adw-gtk3 is different - it's not something DMS picks for you, it's load-
   # bearing infrastructure for DMS's own theming to work at all (see below).
   #
-  # kdePackages.breeze is the same class of thing for Qt apps: without the
-  # actual Breeze widget-style plugin reachable, qt5ct/qt6ct fall back to
-  # Qt's generic built-in Fusion style - a real gap for the plain Qt apps
-  # still around (Krita, FreeCAD, Telegram, dolphin-emu, PrismLauncher).
+  # kdePackages.breeze is the same class of thing for Qt apps: it provides
+  # the Breeze widget-style plugin that qtengine's theme.style (below) names.
+  # Without it qtengine falls back to Qt's built-in Fusion style.
   home.packages = [ pkgs.tela-icon-theme pkgs.bibata-cursors pkgs.adw-gtk3 pkgs.kdePackages.breeze ];
 
-  # Narrow patch, same reasoning as fixGtkTheme below: DMS's matugen hook
-  # only ever writes color_scheme_path/custom_palette/icon_theme into
-  # qt5ct.conf/qt6ct.conf - it never sets a widget style, so this key is
-  # never DMS's to fight over. Without it explicitly set, qt5ct/qt6ct use
-  # whatever Qt's own default happens to be (Fusion), not Breeze.
-  home.activation.fixQtStyle =
+  # qtengine's config, ~/.config/qtengine/config.json, is shared with DMS:
+  # when its "qtengine" template is enabled (DMS Settings > Appearance >
+  # App theming > Matugen templates), DMS rewrites theme.colorScheme and
+  # theme.iconTheme atomically and keeps every other key. So the file can't
+  # be a read-only home-manager symlink.
+  # Instead, every activation merges in the keys Nix owns, and seeds DMS's
+  # two keys only when they're missing. Seeding matters beyond Qt apps: DMS
+  # (a Qt app itself) resolves its own launcher/taskbar icons through this
+  # plugin, so an empty iconTheme would drop it to bare hicolor icons.
+  home.activation.qtengineConfig =
     let
-      patchFile = file: ''
-        f="$HOME/.config/${file}"
-        if [ -e "$f" ]; then
-          if command grep -q "^style=" "$f"; then
-            run sed -i "s/^style=.*/style=Breeze/" "$f"
-          else
-            run sed -i "/^\[Appearance\]/a style=Breeze" "$f"
-          fi
-        fi
-      '';
+      jq = lib.getExe pkgs.jq;
+      dconf = lib.getExe pkgs.dconf;
+      # Nix-owned keys, enforced on every activation (DMS never writes them).
+      nixOwned = builtins.toJSON {
+        theme = {
+          style = "Breeze";
+          font = fonts.ui;
+          fontFixed = fonts.mono;
+        };
+        # qtengine defaults to KDE-style single-click activation; Qt apps
+        # here have always used double-click.
+        misc.singleClickActivate = false;
+      };
     in
-    config.lib.dag.entryAfter [ "writeBoundary" ] (
-      lib.concatStringsSep "\n" (map patchFile [ "qt5ct/qt5ct.conf" "qt6ct/qt6ct.conf" ])
-    );
+    lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+      qtengineCfg=${lib.escapeShellArg "${config.xdg.configHome}/qtengine/config.json"}
+      # The exact path DMS writes, so its own merge leaves this key alone.
+      qtengineScheme=${lib.escapeShellArg "${config.xdg.dataHome}/color-schemes/DankMatugen.colors"}
+      # DMS keeps the active icon theme (its recolored Tela-dms-<hash>
+      # overlay) in dconf; seed Qt with the same one.
+      qtengineIcons=$(${dconf} read /org/gnome/desktop/interface/icon-theme 2>/dev/null | tr -d "'") \
+        || qtengineIcons=""
 
-  # Confirmed live (Thunar): dconf had org.gnome.desktop.interface gtk-theme
-  # explicitly set to an *empty string* - once GTK3's GSettings-backed
-  # settings source is active, that empty value wins over gtk-theme-name in
-  # settings.ini entirely (not "ini isn't read", GSettings already owns the
-  # property). Setting this is what actually makes gtk-theme-name below take
-  # effect - without it, settings.ini's value is silently shadowed.
-  dconf.settings."org/gnome/desktop/interface".gtk-theme = "adw-gtk3-dark";
+      # A malformed or unexpectedly shaped file warns and is left alone
+      # instead of failing: activation runs under `set -eu -o pipefail`, and
+      # a bad user file must never abort the rest of the home-manager
+      # switch. (Real I/O errors while writing still fail it, like any other
+      # home-manager write.)
+      qtengineOld='{}'
+      if [ -s "$qtengineCfg" ]; then qtengineOld=$(<"$qtengineCfg"); fi
+      if ! qtengineNew=$(${jq} --argjson nix ${lib.escapeShellArg nixOwned} \
+          --arg scheme "$qtengineScheme" --arg icons "$qtengineIcons" '
+            if type == "object"
+              and ((.theme // {}) | type) == "object"
+              and ((.misc // {}) | type) == "object"
+            then
+              . * $nix
+              | .theme.colorScheme //= $scheme
+              | if $icons != "" then .theme.iconTheme //= $icons else . end
+            else error("unexpected structure") end
+          ' <<<"$qtengineOld" 2>/dev/null); then
+        warnEcho "$qtengineCfg is not a valid qtengine config; left untouched (Qt apps stay unthemed until it is fixed or deleted)"
+      elif [ "$(${jq} -S . <<<"$qtengineNew")" != "$(${jq} -S . <<<"$qtengineOld")" ]; then
+        if [[ -v DRY_RUN ]]; then
+          echo "Would update $qtengineCfg"
+        else
+          mkdir -p "$(dirname "$qtengineCfg")"
+          # Same atomic temp-file + rename DMS uses, so qtengine's file
+          # watcher in running apps never sees a half-written file.
+          qtengineTmp=$(mktemp "$qtengineCfg.XXXXXX")
+          printf '%s\n' "$qtengineNew" >"$qtengineTmp"
+          chmod 644 "$qtengineTmp"
+          mv -f "$qtengineTmp" "$qtengineCfg"
+        fi
+      fi
+    '';
+
+  # ── GTK ─────────────────────────────────────────────────────────────────
+  # gtk-theme: confirmed live (Thunar): dconf had org.gnome.desktop.interface
+  # gtk-theme explicitly set to an *empty string* - once GTK3's GSettings-
+  # backed settings source is active, that empty value wins over
+  # gtk-theme-name in settings.ini entirely (not "ini isn't read", GSettings
+  # already owns the property). Setting this is what actually makes
+  # gtk-theme-name below take effect - without it, settings.ini's value is
+  # silently shadowed.
+  #
+  # Fonts: these values were already in dconf, in KDE's double-space form
+  # ('Noto Sans  10', 'Hack  10' - left there by the old Plasma session's GTK
+  # sync), and are what GTK/libadwaita apps render with; declaring them keeps
+  # GTK and Qt on the same `fonts` above instead of an undeclared leftover.
+  # DMS only ever reads font keys, never writes them.
+  dconf.settings."org/gnome/desktop/interface" = {
+    gtk-theme = "adw-gtk3-dark";
+    font-name = fontName fonts.ui;
+    document-font-name = fontName fonts.ui;
+    monospace-font-name = fontName fonts.mono;
+  };
 
   # Cursor and icon theme are deliberately NOT declared via
   # home.pointerCursor/gtk.enable - DMS's own settings app and

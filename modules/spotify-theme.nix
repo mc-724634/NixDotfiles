@@ -5,7 +5,7 @@
 # gets patched by the real `spicetify` CLI) ported onto DMS, which doesn't
 # expose a matugen templating hook the way Caelestia's own CLI does.
 #
-# Three things learned the hard way getting this working (see
+# Four things learned the hard way getting this working (see
 # docs/audits for the full session) that any future change here needs to
 # respect:
 #

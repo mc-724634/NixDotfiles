@@ -40,29 +40,11 @@
     # greeter theme.
     dux-greeter.url = "github:duxlabs-dev/dux-greeter";
     dux-greeter.inputs.nixpkgs.follows = "nixpkgs";
-
-    # nixpkgs' kdePackages.qt6ct is built from upstream qt6ct directly, not
-    # the qt6ct-kde fork - it's missing KDE theming support entirely (no
-    # KColorScheme/KIconThemes linking), a known, open, unresolved nixpkgs
-    # issue (NixOS/nixpkgs#489021). This is the actual root cause behind
-    # Dolphin's icon-view labels staying a hardcoded dark color regardless
-    # of theme, and DMS's own "apply icon theme" action failing with a
-    # QT_QPA_PLATFORMTHEME warning - not anything fixable via env vars,
-    # activation patches, or service restarts, since the package itself
-    # structurally can't read KDE color schemes the normal way. NUR's
-    # ilya-fedin/nur-repository ships the patched qt6ct-kde build (confirmed:
-    # built successfully, pulls in kcolorscheme/kiconthemes as real deps,
-    # drop-in replacement - same binary, same plugin layout as plain qt6ct).
-    # Used via an overlay (configuration.nix) rather than NUR's own home-
-    # manager module, to keep using home-manager's existing qt.platformTheme
-    # option/everything else in this config unchanged.
-    nur.url = "github:nix-community/NUR";
-    nur.inputs.nixpkgs.follows = "nixpkgs";
   };
 
-  outputs = inputs@{ nixpkgs, home-manager, helium-flake, lanzaboote, nur, ... }: {
+  outputs = inputs@{ nixpkgs, home-manager, helium-flake, lanzaboote, ... }: {
     nixosConfigurations.nixos = nixpkgs.lib.nixosSystem {
-      specialArgs = { inherit helium-flake nur; dux-greeter = inputs.dux-greeter; };
+      specialArgs = { inherit helium-flake; dux-greeter = inputs.dux-greeter; };
       modules = [
         ./configuration.nix
         home-manager.nixosModules.home-manager

@@ -25,10 +25,11 @@
 
     # Chat
     # Official Discord client with Vencord injected at build time by nixpkgs
-    # (what Vencord's own installer does, just reproducible). Not Vesktop:
-    # Vesktop's own screen-share implementation captures system audio via
-    # xdg-desktop-portal, which stock Discord's Linux build still lacks -
-    # traded away here since it isn't used.
+    # (what Vencord's own installer does, just reproducible), not Vesktop.
+    # Screen sharing with system audio works with this client on this setup
+    # (confirmed in use after switching), so Vesktop's own portal-based
+    # screen-share stack buys nothing here. Theme: DMS's matugen-generated
+    # dank-discord.css (its "vencord" template), not Nix-managed.
     (discord.override { withVencord = true; })
     telegram-desktop
 
