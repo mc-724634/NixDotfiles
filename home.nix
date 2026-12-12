@@ -90,6 +90,7 @@
     papers
     showtime
     amberol
+    gnome-calculator
 
     # Games & emulation
     prismlauncher
