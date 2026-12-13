@@ -279,6 +279,23 @@
   programs.dms-greeter = {
     enable = true;
     compositor.name = "hyprland";
+    # The login screen is its own Hyprland instance. dms-greeter's built-in
+    # config for it turns off the logo but not the splash text (the random
+    # quote at the bottom of the screen); the session's hyprland.lua doesn't
+    # apply here. A custom config replaces the built-in one rather than
+    # adding to it, so this restates upstream's example
+    # (assets/examples/dms-hypr.lua) plus the splash line. The module's file
+    # has no .lua extension; dms-greeter detects Lua from the `hl.` calls.
+    compositor.customConfig = ''
+      hl.env("DMS_RUN_GREETER", "1")
+
+      hl.config({
+        misc = {
+          disable_hyprland_logo = true,
+          disable_splash_rendering = true,
+        },
+      })
+    '';
     configHome = config.users.users.mc.home;
     # dms-greeter's own package wrapper only puts qtsvg + qtdeclarative on
     # QT_PLUGIN_PATH, unlike dux-shell's own "dms" binary which also carries
