@@ -436,6 +436,28 @@
   # network/dnssd/smb/trash backends GTK/GNOME apps expect to just exist.
   services.gvfs.enable = true;
 
+  # GNOME Keyring: the org.freedesktop.secrets provider GVFS saves smb://
+  # logins into. "Remember forever" writes to the default collection, which
+  # is the on-disk "login" keyring.
+  #
+  # This used to be home-manager's services.gnome-keyring (a bare user
+  # service). That fixed "Communication with the local password server
+  # failed", but it was only half a setup. Nothing unlocked the login keyring
+  # at sign-in, so it stayed locked all session. Writing to a locked keyring
+  # needs an unlock prompt, and gcr's prompter (org.gnome.keyring.SystemPrompter)
+  # was never on D-Bus. Every save failed with "couldn't create system prompt:
+  # ... The name is not activatable" in the daemon's journal. GVFS still used
+  # the password for the live mount, so it looked remembered until logout.
+  #
+  # The system module puts gnome-keyring and gcr (the prompter) on D-Bus, so
+  # the daemon starts on first use. It also adds the cap_ipc_lock wrapper
+  # that the package's own D-Bus files Exec, and hooks PAM for TTY "login".
+  services.gnome.gnome-keyring.enable = true;
+  # greetd (dms-greeter) is its own PAM service, which the module doesn't
+  # cover. This captures the login password and unlocks the login keyring
+  # with it.
+  security.pam.services.greetd.enableGnomeKeyring = true;
+
   services.wivrn = {
     enable = true;
     openFirewall = true;

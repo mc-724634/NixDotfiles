@@ -11,16 +11,6 @@ let
   fontName = f: "${f.family} ${toString f.size}";
 in
 {
-  # "Communication with the local password server failed" on smb:// (and
-  # any other GVFS network-location) connections - GVFS needs a running
-  # org.freedesktop.secrets provider to store/retrieve the login, and
-  # nothing on this system ever provided one (no GNOME session/GDM, no
-  # PAM-triggered keyring start elsewhere). Confirmed live: no
-  # gnome-keyring/kwalletd process, nothing registered on the session D-Bus
-  # for secrets/keyring/wallet at all. This starts gnome-keyring's daemon as
-  # a systemd user service and registers it for the secrets D-Bus name.
-  services.gnome-keyring.enable = true;
-
   # ── Qt ──────────────────────────────────────────────────────────────────
   # Platform theme: qtengine. Full investigation and evidence:
   # docs/audits/2026-12-12-qt-theming-investigation.md
