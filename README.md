@@ -188,8 +188,8 @@ Per-package reasons are in the comments in `home.nix`/`configuration.nix`.
 - **Browser**: Helium (privacy-hardened Chromium) from its own flake.
 - **Chat**: official Discord with Vencord built in
   (`discord.override { withVencord = true; }`, not Vesktop; screen-share audio
-  works), Telegram. Valent and KDE Connect both run, a known overlap: both bind
-  port 1716 and whichever starts first wins discovery.
+  works), Telegram. Phone integration is KDE Connect only (a DMS plugin
+  depends on it); Valent was dropped since it fought kdeconnectd for port 1716.
 - **GTK4/libadwaita apps** for consistency: Nautilus, Loupe, Text Editor,
   Papers, Showtime, Amberol, Boxes, Snapshot, Calculator.
 - **Gaming**: Steam, Heroic, PrismLauncher, emulators, `bedrock-on-linux`

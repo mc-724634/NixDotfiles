@@ -71,7 +71,7 @@ systemd --user manager            env: PAM (/etc/pam/environment) + environment.
  │    │    └─ apps launched from DMS's launcher       env: manager env
  │    ├─ xdg-desktop-portal{,-hyprland,-gtk}
  │    ├─ dank-spicetify-sync.path ─> .service (sync-colors.py)
- │    └─ gvfs, kdeconnect/valent autostart, flatpak session helper
+ │    └─ gvfs, kdeconnect autostart, flatpak session helper
  └─ gnome-keyring (secrets for GVFS/smb)
 ```
 
@@ -197,5 +197,5 @@ replace a file DMS writes to.
 - **Root over user data**: `dms-greeter-sync` (sandboxed, see §7) and
   `greetd`'s own `preStart` at boot (upstream, same script).
 - **Local network surfaces**: Spotify's CDP debug port (127.0.0.1, while
-  Spotify runs; accepted), KDE Connect/Valent (firewall opened by
+  Spotify runs; accepted), KDE Connect (firewall opened by
   `programs.kdeconnect`), avahi, WiVRn (`openFirewall`, not autostarted).

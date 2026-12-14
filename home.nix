@@ -33,15 +33,6 @@
     (discord.override { withVencord = true; })
     telegram-desktop
 
-    # Phone integration - runs alongside kdeconnect-kde (configuration.nix's
-    # programs.kdeconnect), reusing the same firewall ports (TCP+UDP
-    # 1714-1764) that option already opens, no extra networking changes
-    # needed. Both implement the same KDE Connect protocol though, so if
-    # they're both advertising/listening at once, only one is likely to
-    # actually hold the discovery port at a time - not a conflict Nix can
-    # resolve, just something to be aware of if pairing acts up.
-    valent
-
     # Desktop utilities - no DE-provided file manager/camera app now that
     # KDE Plasma's gone; DMS doesn't ship one itself.
     #

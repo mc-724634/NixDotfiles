@@ -260,8 +260,9 @@
     };
   };
 
-  # KDE Connect protocol/pairing. DE-agnostic (not Plasma-specific) - opens
-  # the needed firewall ports and installs the kdeconnect-kde package itself.
+  # KDE Connect protocol/pairing - required by a DMS plugin. DE-agnostic (not
+  # Plasma-specific): opens the needed firewall ports and installs the
+  # kdeconnect-kde package itself.
   programs.kdeconnect.enable = true;
 
   # ── Locale ──────────────────────────────────────────────────────────────
