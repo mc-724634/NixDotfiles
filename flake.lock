@@ -5,11 +5,11 @@
         "nixpkgs": "nixpkgs"
       },
       "locked": {
-        "lastModified": 1797542151,
-        "narHash": "sha256-xmwvBzfmbB37P2RSFTbmHXCTiXUj1bwbgmbIP8UbCyA=",
+        "lastModified": 1797545014,
+        "narHash": "sha256-PGZjU7emQr5ugNaX6zCkAvuoQ/LbC1mgoamE+22iq7g=",
         "ref": "refs/heads/main",
-        "rev": "8ddbea233d8b7edf455387df8d0396cbe138769a",
-        "revCount": 1384,
+        "rev": "2f0ee2f60cd5bf389c1b2ea2a201aff4c43becb2",
+        "revCount": 1388,
         "type": "git",
         "url": "https://github.com/Wyze3306/BedrockOnLinux"
       },
