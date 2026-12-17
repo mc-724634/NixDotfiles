@@ -285,8 +285,32 @@
     # quote at the bottom of the screen); the session's hyprland.lua doesn't
     # apply here. A custom config replaces the built-in one rather than
     # adding to it, so this restates upstream's example
-    # (assets/examples/dms-hypr.lua) plus the splash line. The module's file
-    # has no .lua extension; dms-greeter detects Lua from the `hl.` calls.
+    # (assets/examples/dms-hypr.lua) plus the splash line, the monitor layout
+    # and the focus fix below. The module's file has no .lua extension;
+    # dms-greeter detects Lua from the `hl.` calls.
+    #
+    # Monitor layout: DMS's display settings write it to
+    # ~/.config/hypr/dms/outputs.lua, which the greeter user can't read (home
+    # is 0700); without it the greeter auto-places HDMI-A-1 to the right of
+    # DP-1 instead of the left. configFiles below copies it into the greeter
+    # cache, and dms-greeter-sync re-copies it whenever DMS rewrites it, so
+    # layout changes reach the login screen at its next start. It's loaded
+    # with only hl.monitor in scope: the file is user-writable and this Lua
+    # runs as the greeter user with the full standard library, so anything
+    # else in it errors out instead of running. A missing or broken file logs
+    # to `journalctl -t dms-greeter/hyprland` and leaves Hyprland's automatic
+    # layout. Whatever the layout, the cursor starts on DP-1: Hyprland moves
+    # it to the middle of the first monitor it detects, after positioning it
+    # (Compositor.cpp checkDefaultCursorWarp), and that is also the monitor
+    # the greeter puts the password field on (Quickshell.screens[0]).
+    #
+    # Focus fix: the greeter maps one exclusive-keyboard layer per monitor,
+    # and Hyprland gives keyboard focus to each as it maps (LayerSurface.cpp
+    # onMap), so the last one to map wins - HDMI-A-1's - while the cursor and
+    # the password field are on DP-1. Any pointer motion re-picks the
+    # exclusive layer under the cursor (InputManager mouseMoveUnified), which
+    # is why wiggling the mouse fixed it. The handler does that same motion,
+    # in place, whenever a layer maps on a monitor other than the cursor's.
     compositor.customConfig = ''
       hl.env("DMS_RUN_GREETER", "1")
 
@@ -296,8 +320,27 @@
           disable_splash_rendering = true,
         },
       })
+
+      local layout, err = loadfile("/var/lib/dms-greeter/outputs.lua", "t", { hl = { monitor = hl.monitor } })
+      if layout then
+        local ok, runErr = pcall(layout)
+        if not ok then err = runErr end
+      end
+      if err then
+        io.stderr:write("monitor layout not applied: " .. tostring(err) .. "\n")
+      end
+
+      hl.on("layer.opened", function(layer)
+        local here = hl.get_monitor_at_cursor()
+        if layer.monitor and here and layer.monitor.name ~= here.name then
+          local pos = hl.get_cursor_pos()
+          hl.dispatch(hl.dsp.cursor.move({ x = pos.x, y = pos.y }))
+        end
+      end)
     '';
     configHome = config.users.users.mc.home;
+    # Merges with the module's own list (DMS settings/session/colors).
+    configFiles = [ "${config.users.users.mc.home}/.config/hypr/dms/outputs.lua" ];
     # dms-greeter's own package wrapper only puts qtsvg + qtdeclarative on
     # QT_PLUGIN_PATH, unlike dux-shell's own "dms" binary which also carries
     # qtimageformats - so the greeter's Qt has no WebP decoder at all. Any
