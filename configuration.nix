@@ -356,7 +356,7 @@
       name = "dms-greeter-with-webp";
       paths = [
         (dux-greeter.packages.${pkgs.stdenv.hostPlatform.system}.dms-greeter.override {
-          duxQtBase = config.programs.dms-greeter.duxQtBase.package;
+          duxQtRuntime = config.programs.dms-greeter.duxQtRuntime.package;
         })
       ];
       nativeBuildInputs = [ pkgs.makeWrapper ];
@@ -489,6 +489,11 @@
   };
   services.printing.enable = true;
   virtualisation.libvirtd.enable = true;
+  # The libvirtd module always puts cloud-hypervisor on virtchd's PATH (for
+  # libvirt's ch:/// driver), and nixpkgs 26.05.16066 marks it insecure
+  # (GHSA-v7p5-939x-236r), which fails evaluation. VMs here run on QEMU and
+  # the CH driver was never active, so drop it rather than permit the CVE.
+  systemd.services.virtchd.path = lib.mkForce [ ];
 
   # GVFS - never installed at all on this system (nothing needed it before
   # switching to Nautilus). Without it, `gio list network:///` returns
