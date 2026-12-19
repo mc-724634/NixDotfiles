@@ -149,7 +149,7 @@ wallpaper ─> DMS matugen ─┬─ gtk ........... ~/.config/gtk-{3,4}.0/dank-
                           ├─ vencord ....... dank-discord.css
                           ├─ vscode / ...    (per DMS Settings → Appearance → App theming → Matugen templates)
                           └─ dconf accent-color / color-scheme (libadwaita's fixed accent enum)
-DMS icon theme ─> Tela-dms-<hash> overlay ─> dconf icon-theme, GTK settings.ini, qtengine iconTheme*
+DMS icon theme ─> dux-icons-dms-<hash> (Dux Icons) ─> dconf icon-theme, GTK settings.ini, qtengine iconTheme*
 DMS cursor theme ─> dms/cursor.lua (Hyprland) ; Nix pins GTK's cursor lines (settings.ini)
 DMS session/settings ─> dms-greeter-sync ─> /var/lib/dms-greeter (login screen)
 ```

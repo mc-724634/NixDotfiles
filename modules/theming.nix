@@ -42,9 +42,16 @@ in
     };
   };
 
-  # tela-icon-theme and bibata-cursors are just the packages - makes them
-  # discoverable in DMS's icon/cursor-theme pickers, same as any other
-  # package on XDG_DATA_DIRS. Nothing here sets either one as active.
+  # Icons: DMS's built-in Dux Icons generator (Settings > Appearance > Icons
+  # > Dux Icons) writes its own theme, dux-icons-dms-<hash>, to
+  # ~/.local/share/icons, so there is no icon-theme package to install.
+  # That theme inherits Adwaita,hicolor for every name it doesn't draw
+  # (menu, toolbar, drive icons), so adwaita-icon-theme is declared here
+  # rather than relying on some other package happening to pull it in.
+  #
+  # bibata-cursors is just the package - makes it discoverable in DMS's
+  # cursor-theme picker, same as any other package on XDG_DATA_DIRS.
+  # Nothing here sets it as active.
   #
   # adw-gtk3 is different - it's not something DMS picks for you, it's load-
   # bearing infrastructure for DMS's own theming to work at all (see below).
@@ -52,7 +59,7 @@ in
   # kdePackages.breeze is the same class of thing for Qt apps: it provides
   # the Breeze widget-style plugin that qtengine's theme.style (below) names.
   # Without it qtengine falls back to Qt's built-in Fusion style.
-  home.packages = [ pkgs.tela-icon-theme pkgs.bibata-cursors pkgs.adw-gtk3 pkgs.kdePackages.breeze ];
+  home.packages = [ pkgs.adwaita-icon-theme pkgs.bibata-cursors pkgs.adw-gtk3 pkgs.kdePackages.breeze ];
 
   # qtengine's config, ~/.config/qtengine/config.json, is shared with DMS:
   # when its "qtengine" template is enabled (DMS Settings > Appearance >
@@ -83,8 +90,8 @@ in
       qtengineCfg=${lib.escapeShellArg "${config.xdg.configHome}/qtengine/config.json"}
       # The exact path DMS writes, so its own merge leaves this key alone.
       qtengineScheme=${lib.escapeShellArg "${config.xdg.dataHome}/color-schemes/DankMatugen.colors"}
-      # DMS keeps the active icon theme (its recolored Tela-dms-<hash>
-      # overlay) in dconf; seed Qt with the same one.
+      # DMS keeps the active icon theme (its generated dux-icons-dms-<hash>)
+      # in dconf; seed Qt with the same one.
       qtengineIcons=$(${dconf} read /org/gnome/desktop/interface/icon-theme 2>/dev/null | tr -d "'") \
         || qtengineIcons=""
 
@@ -149,8 +156,8 @@ in
   # end, copying theme files into the icon directory itself. Letting
   # gtk.enable manage the whole settings.ini would fight that on every
   # switch, same class of conflict already hit with the Hyprland config and
-  # Qt plugin path. Pick Bibata Modern Classic and Tela through DMS's
-  # settings app.
+  # Qt plugin path. Pick Bibata Modern Classic and Dux Icons through
+  # DMS's settings app.
   #
   # Two confirmed gaps, patched narrowly below rather than handing the whole
   # file to gtk.enable (which would fight whatever else DMS writes there):
