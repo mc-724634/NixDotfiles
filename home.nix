@@ -20,7 +20,11 @@
     gcc
     wget
     python3
-    vscode
+    # VS Code only auto-detects a keyring on GNOME/KDE; under Hyprland it
+    # falls back to "weaker encryption". Point it at gnome-keyring (enabled
+    # and PAM-unlocked via greetd in configuration.nix). This is the
+    # declarative form of "password-store" in ~/.vscode/argv.json.
+    (vscode.override { commandLineArgs = "--password-store=gnome-libsecret"; })
     claude-code
 
     # Chat
