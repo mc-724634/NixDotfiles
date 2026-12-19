@@ -600,6 +600,15 @@
   # ── Nix ─────────────────────────────────────────────────────────────────
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
 
+  # Dux Labs' binary cache, the same one dux-shell's and dux-greeter's own
+  # flake.nix nixConfig declare (Nix ignores flake nixConfig unless told to
+  # trust it, so it has to be set here). Without it every flake update
+  # rebuilds dms-shell, dux-qt-runtime and dms-greeter locally. Verified
+  # 2026-12-19: all three of this config's exact store paths were cache
+  # hits, even with both inputs following this flake's nixpkgs.
+  nix.settings.extra-substituters = [ "https://nix-cache.duxlabs.dev" ];
+  nix.settings.extra-trusted-public-keys = [ "dux-1:lrBykuzHKu9F6WsCbK83C9/uOrfqUY1kflRZtrUcMF0=" ];
+
   nix.gc = {
     automatic = true;
     dates = "weekly";
