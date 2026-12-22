@@ -135,8 +135,6 @@
       gdt = "git diff-tree --no-commit-id --name-only -r";
       gf = "git fetch";
       gfo = "git fetch origin";
-      gg = "git gui citool";
-      gga = "git gui citool --amend";
       ghh = "git help";
       glgg = "git log --graph";
       glgga = "git log --graph --decorate --all";
@@ -151,7 +149,6 @@
       glog = "git log --oneline --decorate --graph";
       gloga = "git log --oneline --decorate --graph --all";
       glom = "git log --oneline --decorate --color $(git_main_branch)..";
-      glp = "_git_log_prettily";
       glg = "git log --stat";
       glgp = "git log --stat --patch";
       gignored = "git ls-files -v | grep \"^[[:lower:]]\"";
@@ -260,8 +257,6 @@
       gwtmv = "git worktree move";
       gwtrm = "git worktree remove";
       gstu = "git stash push --include-untracked";
-      gk = "\\gitk --all --branches &!";
-      gke = "\\gitk --all $(git log --walk-reflogs --pretty=%h) &!";
     };
   };
 
