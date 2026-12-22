@@ -47,8 +47,8 @@
     theme = "bgrt";
   };
 
-  # The systemd initrd is required for TPM2 unlocking of the LUKS volume.
-  boot.initrd.systemd.enable = true;
+  # TPM2 unlocking of the LUKS volume (needs the systemd initrd, which is the
+  # only initrd since NixOS 26.11).
   boot.initrd.luks.devices."luks-bf6cf5c5-2572-48ec-ac11-70b12ae93142".crypttabExtraOpts = [
     "tpm2-device=auto"
   ];
@@ -254,9 +254,10 @@
     enable = true;
     nssmdns4 = true;
     openFirewall = true;
-    publish = {
-      enable = true;
-      userServices = true;
+    settings.publish = {
+      disable-publishing = false;
+      disable-user-service-publishing = false;
+      publish-addresses = true;
     };
   };
 
@@ -489,11 +490,6 @@
   };
   services.printing.enable = true;
   virtualisation.libvirtd.enable = true;
-  # The libvirtd module always puts cloud-hypervisor on virtchd's PATH (for
-  # libvirt's ch:/// driver), and nixpkgs 26.05.16066 marks it insecure
-  # (GHSA-v7p5-939x-236r), which fails evaluation. VMs here run on QEMU and
-  # the CH driver was never active, so drop it rather than permit the CVE.
-  systemd.services.virtchd.path = lib.mkForce [ ];
 
   # GVFS - never installed at all on this system (nothing needed it before
   # switching to Nautilus). Without it, `gio list network:///` returns

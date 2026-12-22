@@ -19,7 +19,7 @@ sudo nixos-rebuild switch --flake .#nixos
 - New files must be `git add`ed before building: flakes see only tracked files.
 - Update inputs deliberately, not by habit. `dux-shell` and `dux-greeter` move
   fast. After bumping them, check the integration points in §6.
-- `bedrock-on-linux` has its own nixpkgs (it fails to evaluate on 26.05);
+- `bedrock-on-linux` has its own nixpkgs (upstream targets nixos-unstable);
   bumping it pulls a new unstable snapshot.
 - After a switch, **log out and back in** if anything in
   `~/.config/environment.d/` changed (Qt platform theme, `NIXOS_OZONE_WL`, plugin

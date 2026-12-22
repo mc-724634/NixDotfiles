@@ -2,9 +2,9 @@
   description = "NixOS flake";
 
   inputs = {
-    nixpkgs.url = "nixpkgs/nixos-26.05";
+    nixpkgs.url = "nixpkgs/nixos-26.11";
 
-    home-manager.url = "github:nix-community/home-manager/release-26.05";
+    home-manager.url = "github:nix-community/home-manager/release-26.11";
     home-manager.inputs.nixpkgs.follows = "nixpkgs";
 
     spicetify-nix.url = "github:Gerg-L/spicetify-nix";
@@ -20,15 +20,15 @@
     nix-flatpak.url = "github:gmodena/nix-flatpak/v0.8.0";
 
     # Minecraft Bedrock launcher (downloads the game with your own Microsoft account).
-    # Deliberately NOT following our nixpkgs: it is written for nixos-unstable
-    # (it calls steam-run.override, which does not exist on 26.05).
+    # Deliberately NOT following our nixpkgs: upstream writes and tests it
+    # against nixos-unstable.
     bedrock-on-linux.url = "git+https://github.com/Wyze3306/BedrockOnLinux";
 
     # Hyprland desktop shell (modules/hyprland.nix) - formerly
     # "DankMaterialShell", repo moved to duxlabs-dev/dux-shell and rebranded
     # "Dux Shell". Using its own flake outputs (module + package versioned
-    # together) rather than nixpkgs' bundled programs.dms-shell module: that
-    # one pins the package at 1.4.6, upstream's current tag is v2.1.2, and
+    # together) rather than nixpkgs' bundled module: a stable channel lags
+    # upstream (26.11 ships 2.1.2, this flake tracks the 2.3 betas), and
     # grafting a newer package onto an older module's assumptions is a
     # needless risk when the upstream flake already ships both in sync.
     dux-shell.url = "github:duxlabs-dev/dux-shell";

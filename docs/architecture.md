@@ -11,8 +11,8 @@ version.
 ```
 flake.nix
  ├─ inputs (all follow this flake's nixpkgs unless noted)
- │   nixpkgs ............ nixpkgs/nixos-26.05 (registry ref, pinned by flake.lock)
- │   home-manager ....... release-26.05
+ │   nixpkgs ............ nixpkgs/nixos-26.11 (registry ref, pinned by flake.lock)
+ │   home-manager ....... release-26.11
  │   lanzaboote ......... v1.1.0           Secure Boot (signs systemd-boot + UKIs)
  │   nix-flatpak ........ v0.8.0           declarative Flatpak (own nixpkgs, unused for packages)
  │   helium-flake ....... Helium browser package + NixOS module + overlay

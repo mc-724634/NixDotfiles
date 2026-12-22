@@ -17,7 +17,7 @@ recover it, and [`docs/audits/`](docs/audits/) holds the dated evidence trail.
 
 ## Features
 
-- **Desktop**: Hyprland 0.55 (Lua config) under UWSM, with Dux Shell as the
+- **Desktop**: Hyprland 0.57 (Lua config) under UWSM, with Dux Shell as the
   shell (bar, launcher, notifications, lock screen, settings) running as a
   systemd user service, and a dms-greeter login screen that mirrors the
   session's wallpaper and colors.
@@ -193,7 +193,7 @@ Per-package reasons are in the comments in `home.nix`/`configuration.nix`.
 - **GTK4/libadwaita apps** for consistency: Nautilus, Loupe, Text Editor,
   Papers, Showtime, Amberol, Boxes, Snapshot, Calculator.
 - **Gaming**: Steam, Heroic, PrismLauncher, emulators, `bedrock-on-linux`
-  (its own nixpkgs: it fails to evaluate on 26.05).
+  (its own nixpkgs: upstream targets nixos-unstable).
 - **Creative**: Krita, Blender (ROCm, via the `blender-rocm` overlay), Godot,
   FreeCAD, OrcaSlicer, Printrun.
 - **VR**: WiVRn (server, not autostarted), WayVR, xrizer.
