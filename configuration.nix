@@ -34,7 +34,6 @@
     # spams "Failed to disable gfxoff!" in dmesg - reverted back to the
     # default mask at the user's request.
     "amdgpu.ppfeaturemask=0xffffffff"
-    "amd_iommu=on"
     "iommu=pt"
   ];
   boot.kernel.sysctl."vm.swappiness" = 100;
@@ -138,7 +137,7 @@
         # binaries, and this system's /lib64/ld-linux-x86-64.so.2 is nix-ld
         # (programs.nix-ld below). nix-ld takes the real loader from $NIX_LD
         # with no secure-exec (AT_SECURE) check - unlike glibc's own loader;
-        # confirmed in nix-ld 2.0.6's source. With setuid honored on that
+        # confirmed in nix-ld 2.0.7's source. With setuid honored on that
         # mount, `NIX_LD=<any file> /mnt/cachyos-root/usr/bin/<setuid binary>`
         # would run that file as root: a passwordless root shell through
         # these rules. nosuid makes the kernel ignore setuid bits and file
@@ -208,6 +207,9 @@
       }
     });
   '';
+  # pkexec's setuid wrapper is opt-in since 26.11. Without this line it only
+  # exists because programs.gamemode happens to enable it.
+  security.polkit.enablePkexecWrapper = true;
 
   zramSwap = {
     enable = true;
@@ -432,11 +434,9 @@
 
   programs.dank-material-shell = {
     enable = true;
-    # Clipboard and brightness control are built into DMS now (no toggle
-    # needed - the module rejects enableClipboard/enableBrightnessControl as
-    # dead options). This just backs Super+M (process list).
-    enableClipboardPaste = true;
-    enableSystemMonitoring = true;
+    # Clipboard, brightness control and the process list are built into DMS.
+    # The module's toggles for them are removed, deprecated or niri-only.
+
     # DMS's own systemd user service (Type=notify, Restart=on-failure,
     # ordered before tray.target) instead of the bare exec Hyprland's own
     # generated startup block used to do. Gets auto-restart-on-crash and
@@ -513,12 +513,10 @@
   #
   # The system module puts gnome-keyring and gcr (the prompter) on D-Bus, so
   # the daemon starts on first use. It also adds the cap_ipc_lock wrapper
-  # that the package's own D-Bus files Exec, and hooks PAM for TTY "login".
+  # that the package's own D-Bus files Exec, and hooks PAM for "login". Since
+  # 26.11 greetd's PAM service includes "login", so the password typed into
+  # dms-greeter unlocks the login keyring too.
   services.gnome.gnome-keyring.enable = true;
-  # greetd (dms-greeter) is its own PAM service, which the module doesn't
-  # cover. This captures the login password and unlocks the login keyring
-  # with it.
-  security.pam.services.greetd.enableGnomeKeyring = true;
 
   services.wivrn = {
     enable = true;
@@ -578,7 +576,7 @@
     # the login screen automatically - but only if it can find that theme
     # under one of its search dirs, which always includes
     # /run/current-system/sw/share/icons (this list). bibata-cursors is
-    # already in modules/hyprland.nix's home.packages for the user session,
+    # already in modules/theming.nix's home.packages for the user session,
     # but that only reaches the user's own profile, never the system one
     # the greeter (running as a separate "greeter" user) can see.
     bibata-cursors

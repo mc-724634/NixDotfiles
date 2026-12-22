@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 
 {
   # ── fish ────────────────────────────────────────────────────────────────
@@ -60,7 +60,7 @@
     # (g, ga, gst, gco, gp, ...). Abbreviations expand as you type.
     shellAbbrs = {
       grt = "cd \"$(git rev-parse --show-toplevel || echo .)\"";
-      ggpur = "ggu";
+      ggpur = "git pull --rebase origin $(git_current_branch)";
       g = "git";
       ga = "git add";
       gaa = "git add --all";
@@ -87,8 +87,8 @@
       gba = "git branch --all";
       gbd = "git branch --delete";
       gbD = "git branch --delete --force";
-      gbgd = "LANG=C git branch --no-color -vv | grep \": gone\\]\" | cut -c 3- | awk '\"'\"'{print $1}'\"'\"' | xargs git branch -d";
-      gbgD = "LANG=C git branch --no-color -vv | grep \": gone\\]\" | cut -c 3- | awk '\"'\"'{print $1}'\"'\"' | xargs git branch -D";
+      gbgd = "LANG=C git branch --no-color -vv | grep \": gone\\]\" | cut -c 3- | awk '{print $1}' | xargs git branch -d";
+      gbgD = "LANG=C git branch --no-color -vv | grep \": gone\\]\" | cut -c 3- | awk '{print $1}' | xargs git branch -D";
       gbm = "git branch --move";
       gbnm = "git branch --no-merged";
       gbr = "git branch --remotes";
@@ -259,7 +259,7 @@
       gwtls = "git worktree list";
       gwtmv = "git worktree move";
       gwtrm = "git worktree remove";
-      gstu = "gsta --include-untracked";
+      gstu = "git stash push --include-untracked";
       gk = "\\gitk --all --branches &!";
       gke = "\\gitk --all $(git log --walk-reflogs --pretty=%h) &!";
     };
@@ -294,4 +294,15 @@
       window-inherit-working-directory = false;
     };
   };
+
+  # home-manager validates the config above while activating, but DMS writes
+  # the theme file only once it has run. On a fresh install the check would
+  # fail and abort the activation before the Hyprland config is seeded, so
+  # start with an empty theme.
+  home.activation.seedGhosttyTheme =
+    lib.hm.dag.entryBetween [ "onFilesChange" ] [ "writeBoundary" ] ''
+      if [ ! -e "$HOME/.config/ghostty/themes/dankcolors" ]; then
+        run install -m 644 -D /dev/null "$HOME/.config/ghostty/themes/dankcolors"
+      fi
+    '';
 }

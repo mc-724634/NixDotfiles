@@ -143,6 +143,13 @@ in
       run env SPOTIFY_CDP_PORT=${toString cdpPort} WEBSOCAT_BIN=${pkgs.websocat}/bin/websocat \
         ${pkgs.python3}/bin/python3 ${../extras/spicetify/sync-colors.py}
 
+      # spicetify exits with an error, aborting the whole activation, if
+      # Spotify's prefs file is missing - and Spotify only creates it on its
+      # first start. An empty one gives the same result.
+      if [ ! -e "$HOME/.config/spotify/prefs" ]; then
+        run install -m 600 -D /dev/null "$HOME/.config/spotify/prefs"
+      fi
+
       run rm -rf "$HOME/.local/state/spicetify"
       # -n: spicetify's commands restart/launch Spotify by default after
       # running - undesired here since this activation script runs on every

@@ -63,8 +63,9 @@ cat ~/.config/qtengine/config.json
   `grep qtengine /proc/<pid>/maps`.
 - An app that looks unthemed is probably Qt 5 (qtengine is Qt 6 only in
   nixpkgs) or bundles its own Qt (Flatpak, AppImage, Steam).
-  `bedrock-on-linux` uses Qt 6.12 against a 6.11 plugin, so check it first if
-  a Qt app misbehaves.
+  `bedrock-on-linux` brings its own Qt (6.12, like the system's now). Qt
+  rejects plugins built with a newer minor version than its own, so check it
+  first if the system's Qt moves ahead.
 - Background and evidence:
   [`audits/2026-12-12-qt-theming-investigation.md`](audits/2026-12-12-qt-theming-investigation.md).
 
@@ -77,7 +78,7 @@ cat ~/.config/qtengine/config.json
 | Hyprland config chain | `hyprland.lua` → `dms/*.lua` → `dms/user-config.lua` | `grep -c 'require("dms.user-config")' ~/.config/hypr/hyprland.lua` → 1 |
 | Login screen | `dms-greeter-sync.{path,service}` → `/var/lib/dms-greeter` | `systemctl status dms-greeter-sync.service` |
 | Spotify colors | `dank-spicetify-sync.{path,service}` (user) | `systemctl --user status dank-spicetify-sync.service` |
-| Portals | NixOS `xdg.portal` via `programs.hyprland` | `systemctl --user show-environment \| grep PORTAL_DIR` → `/run/current-system/...` |
+| Portals | NixOS `xdg.portal` via `programs.hyprland` | `busctl --user introspect org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop \| grep -E 'FileChooser\|Settings'` → both listed |
 
 **If `dms setup` is ever run** it replaces `hyprland.lua` with DMS's stock
 template and keeps a backup in `~/.config/hypr/.dms-backups/`. The stock
@@ -130,9 +131,11 @@ open a Qt app, change the wallpaper.
 | Qt apps light/unthemed | session started before the switch | log out and back in; `systemctl --user show-environment \| grep QT_QPA` → `qtengine` |
 | Qt icons not following DMS icon theme | DMS qtengine toggle off | DMS → Settings → Appearance → App theming → Matugen templates → qtengine |
 | `QT_QPA_PLATFORMTHEME` wrong in a terminal | stale shell | new terminal; fish re-sources `hm-session-vars.sh` |
-| File chooser missing / dark mode ignored | portal dir override | `systemctl --user show-environment \| grep NIX_XDG_DESKTOP_PORTAL_DIR` must be `/run/current-system/sw/share/xdg-desktop-portal/portals` |
+| File chooser missing / dark mode ignored | GTK portal backend not found | §4 Portals check; `ls /run/current-system/sw/share/xdg-desktop-portal/portals` must list `gtk.portal` (found through `XDG_DATA_DIRS` since 26.11) |
 | Login screen shows old wallpaper | greeter cache | `sudo systemctl start dms-greeter-sync.service`; `journalctl -u dms-greeter-sync -b` |
 | Hyprland setting in `user-config.lua` ignored | `require` line missing, or a DMS fragment loaded later wins | §4 check; `hyprctl getoption <opt>` |
+| `SUPER+R` (toggle split) does nothing | DMS wrote `preserve_split = false` to `dms/layout.lua`: it hasn't restarted since the drop-in arrived, or its switch was changed or reset by a profile import | `hyprctl getoption dwindle:preserve_split` must say `true`; `systemctl --user restart dms` re-reads `~/.config/dms/config.d/10-hyprland.json` |
+| DMS says its settings are read-only | the *Preserve split* switch was changed in DMS, but the repo owns it | set it in `modules/hyprland.nix`; restarting DMS clears the notice |
 | Spotify doesn't recolor | Spotify not running, or CDP port closed | `systemctl --user status dank-spicetify-sync.service` |
 | Activation warns about qtengine config | malformed `~/.config/qtengine/config.json` | fix or delete it; the next switch recreates it |
 | TPM2 unlock fails, asks for passphrase | firmware/Secure Boot state changed the PCRs | type the passphrase; re-enroll with `systemd-cryptenroll` once the change is intended |
@@ -149,8 +152,8 @@ tr '\0' '\n' < /proc/$(systemctl --user show -p MainPID --value dms.service)/env
 - **Bad generation, system still boots**:
   `sudo nixos-rebuild switch --rollback`. Home Manager runs as a NixOS module,
   so its generation rolls back with the system's; there is no `home-manager`
-  CLI. Its generations are listed in
-  `~/.local/state/nix/profiles/home-manager-*-link`.
+  CLI and no separate generation list. The active one is
+  `~/.local/state/home-manager/gcroots/current-home`.
 - **Bad generation, doesn't boot / no session**: hold a key (Space) at
   power-on, *before* systemd-boot starts, to show the menu
   (`boot.loader.timeout = 0` hides it), then pick an older generation. From a

@@ -37,7 +37,8 @@ in
   # which wrote NIX_XDG_DESKTOP_PORTAL_DIR into environment.d pointing at a
   # portal directory holding only hyprland.portal - no GTK backend (file
   # chooser, Settings/dark-mode). It only lost to the system's correct value
-  # because UWSM re-exports /etc/profile's copy at login.
+  # because UWSM re-exports /etc/profile's copy at login. (26.11's portal
+  # ignores that variable and searches XDG_DATA_DIRS instead.)
   #
   # Its one useful side effect, kept explicitly: LuaLS editor support (the
   # `hl` global plus Hyprland's API stubs) for the Lua files in ~/.config/hypr.
@@ -72,6 +73,15 @@ in
   # backupFileExtension handled the one-time transition from the old seeded
   # regular file: the switch left it behind as user-config.lua.backup.)
   xdg.configFile."hypr/dms/user-config.lua".source = userConfig;
+
+  # SUPER+R (togglesplit) only sticks while Hyprland's preserve_split is on,
+  # and DMS's Dwindle layout writes it as off by default. DMS merges
+  # config.d/*.json over its own settings.json, so this declares that one
+  # setting and leaves the rest to DMS. The file is a read-only store link:
+  # flipping the switch in DMS's settings lasts only until DMS restarts.
+  xdg.configFile."dms/config.d/10-hyprland.json".text = builtins.toJSON {
+    hyprlandDwindlePreserveSplit = true;
+  };
 
   # Same "always symlinked, nothing else ever writes here" reasoning as
   # user-config.lua above - this is what binds-user.lua's SUPER+N binds

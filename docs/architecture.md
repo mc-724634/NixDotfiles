@@ -14,7 +14,7 @@ flake.nix
  │   nixpkgs ............ nixpkgs/nixos-26.11 (registry ref, pinned by flake.lock)
  │   home-manager ....... release-26.11
  │   lanzaboote ......... v1.1.0           Secure Boot (signs systemd-boot + UKIs)
- │   nix-flatpak ........ v0.8.0           declarative Flatpak (own nixpkgs, unused for packages)
+ │   nix-flatpak ........ v0.8.0           declarative Flatpak (no inputs of its own)
  │   helium-flake ....... Helium browser package + NixOS module + overlay
  │   spicetify-nix ...... Spotify extensions/themes (sources only; see spotify-theme.nix)
  │   dux-shell .......... Dux Shell (DMS) package + NixOS module
@@ -30,7 +30,7 @@ flake.nix
 home.nix ─┬─ modules/hyprland.nix       session: Lua config seeding, user-config.lua,
           │                             LuaLS stubs, NIXOS_OZONE_WL, hypr-ws-switch
           ├─ modules/theming.nix        Qt (qtengine), GTK, fonts, icon/cursor/sound
-          │                             packages, gnome-keyring
+          │                             packages
           ├─ modules/shell.nix          fish, Starship, Ghostty
           ├─ modules/fastfetch.nix      fastfetch + extras/fastfetch/config.jsonc
           └─ modules/spotify-theme.nix  writable Spotify + spicetify + live recolor
@@ -89,7 +89,6 @@ variables.
 | `QT_QPA_PLATFORMTHEME_QT6` | `user-config.lua` only, same value | DMS's own checks only — Qt ignores it |
 | `QT_PLUGIN_PATH`, `QML2_IMPORT_PATH` | Home Manager `qt` module | environment.d + shells |
 | `NIXOS_OZONE_WL=1` | `modules/hyprland.nix` (`systemd.user.sessionVariables`) | environment.d → everything graphical |
-| `NIX_XDG_DESKTOP_PORTAL_DIR` | NixOS `xdg.portal` (via `programs.hyprland`) | PAM env + `/etc/set-environment` (UWSM re-exports) — no Home Manager override |
 | `XCURSOR_*`, `HYPRCURSOR_*` | DMS's cursor picker → `dms/cursor.lua` `hl.env` | Hyprland's children only (known gap, harmless — see audits) |
 | `QT_QPA_PLATFORM`, `ELECTRON_OZONE_PLATFORM_HINT`, `TERMINAL` | seeded `hyprland.lua` `DMS_STARTUP` block | Hyprland's children only (harmless) |
 
@@ -106,11 +105,16 @@ Three kinds of files land in `$HOME`:
 1. **Nix-managed** (read-only symlinks into the store; repo edits apply on
    every switch): `~/.config/hypr/dms/user-config.lua`,
    `~/.config/hypr/.luarc.json`, `~/.local/bin/hypr-ws-switch`, fish/Starship/
-   Ghostty/fastfetch config, environment.d, spicetify themes, the sound theme.
+   Ghostty/fastfetch config, environment.d, spicetify themes, the sound theme,
+   `~/.config/dms/config.d/10-hyprland.json` (DMS merges it over its own
+   `settings.json` when it starts).
 2. **Seeded once** (`home.activation.seedHyprlandConfig` copies from
    `extras/hyprland/` only if absent; afterwards DMS/user-owned): `hyprland.lua`
    and `dms/*.lua` except `user-config.lua`. Editing the repo copy changes
-   only *fresh* installs.
+   only *fresh* installs. Two empty placeholders are created the same way,
+   because the first activation fails without them:
+   `~/.config/ghostty/themes/dankcolors` (DMS fills it) and
+   `~/.config/spotify/prefs` (Spotify does).
 3. **Shared, merged in place** (both Nix and DMS write; Nix touches only its
    keys): `~/.config/qtengine/config.json` (jq merge),
    `~/.config/gtk-{3,4}.0/settings.ini` (cursor + `gtk-theme-name` lines),

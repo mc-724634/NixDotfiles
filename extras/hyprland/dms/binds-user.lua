@@ -13,6 +13,11 @@ hl.unbind("SUPER + SHIFT + T")
 hl.unbind("SUPER + E")
 hl.bind("SUPER + E", hl.dsp.exec_cmd("nautilus --new-window"), { description = "New Nautilus Window" })
 
+-- ":e" is the trigger of DMS's emojiLauncher plugin, which a fresh install
+-- has to add first (README, "DMS plugins").
+hl.unbind("SUPER + Period")
+hl.bind("SUPER + Period", hl.dsp.exec_cmd("dms ipc call launcher toggleQuery \":e \""), { description = "Emoji" })
+
 -- Monitor-independent 1-10 workspaces: hypr-ws-switch resolves "N" to the
 -- focused monitor's own workspace range (see user-config.lua). Full path
 -- because ~/.local/bin isn't on Hyprland's own PATH (nothing in this repo
