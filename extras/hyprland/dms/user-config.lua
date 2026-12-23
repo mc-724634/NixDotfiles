@@ -69,3 +69,11 @@ end
 -- *before* this file - hardcoding it here meant toggling that switch off in
 -- DMS's UI would get silently overridden back on at the next Hyprland
 -- reload. Removed so that page is the only thing that controls it.
+
+-- Hyprland 0.57 offers HDR to whatever window is fullscreen, and Chromium
+-- takes the offer even for SDR content, so every fullscreen video in Helium
+-- switched DP-1 to HDR. This excludes Helium only: other fullscreen apps
+-- still get HDR, real HDR videos in Helium play in SDR. Hyprland PR #16976
+-- makes the offer opt-in again; drop this rule once a release (after
+-- 0.57.2) has it.
+hl.window_rule({ match = { class = "^(helium)$" }, no_auto_hdr = true })
